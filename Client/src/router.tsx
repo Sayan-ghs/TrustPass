@@ -9,6 +9,7 @@ import { StudentSignIn } from './pages/StudentSignIn';
 import { StudentRegister } from './pages/StudentRegister';
 import { OrganizerSignIn } from './pages/OrganizerSignIn';
 import { OrganizerRegister } from './pages/OrganizerRegister';
+import { DigilockerMockConsent } from './pages/DigilockerMockConsent';
 import { NotFound } from './pages/NotFound';
 
 const StudentApp = React.lazy(() =>
@@ -62,6 +63,7 @@ export const AppRouter: React.FC = () => {
           <Route path="/student/register" element={<StudentRegister />} />
           <Route path="/organizer/signin" element={<OrganizerSignIn />} />
           <Route path="/organizer/register" element={<OrganizerRegister />} />
+          <Route path="/digilocker/mock-consent" element={<DigilockerMockConsent />} />
           <Route
             path="/student"
             element={

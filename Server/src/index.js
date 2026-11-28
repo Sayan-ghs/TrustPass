@@ -9,6 +9,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.js';
 import auditRoutes from './routes/audit.js'; // FIX: Added missing /api/audit route
+import digilockerRoutes from './routes/digilocker.js'; // FEATURE: DigiLocker OAuth2 + PKCE routes
 import eventsRoutes from './routes/events.js';
 import issuerRoutes from './routes/issuer.js';
 import passesRoutes from './routes/passes.js';
@@ -67,6 +68,7 @@ app.use('/api/issuer', issuerRoutes);
 app.use('/api/passes', passesRoutes);
 app.use('/api/verify', verifyRoutes);
 app.use('/api/audit', auditRoutes); // FIX: Mount the new audit route so GET /api/audit returns data instead of 404
+app.use('/api/digilocker', digilockerRoutes); // FEATURE: DigiLocker routes
 app.use(notFoundHandler);
 app.use(errorHandler);
 

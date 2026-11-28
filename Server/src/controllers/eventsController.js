@@ -3,7 +3,7 @@ import CheckIn from '../models/CheckIn.js';
 import Document from '../models/Document.js';
 import Event from '../models/Event.js';
 import { canAccessEvent } from '../services/eventAccess.js';
-import { parseCallLetter } from '../services/claude.js';
+import { parseCallLetterPipeline } from '../services/callLetter/index.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
 
 const objectIdSchema = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ID');
@@ -56,7 +56,8 @@ export async function parseEventCallLetter(req, res) {
     return sendError(res, 'Upload a call letter in the file field', 400);
   }
 
-  const result = await parseCallLetter(req.file.buffer, req.file.mimetype);
+  // FEATURE: Call-letter scan + OCR pipeline (Gemini 4 Hydrogen -> Tesseract OCR -> fallback).
+  const result = await parseCallLetterPipeline(req.file.buffer, req.file.mimetype);
   return sendSuccess(res, result);
 }
 

@@ -4,10 +4,13 @@ import type {
   AuditEntry,
   CheckInEntry,
   DecisionStatus,
+  DigilockerImportItem,
+  DigilockerIssuedDoc,
   EventItem,
   EventReadiness,
   EventRequirement,
   MismatchAlert,
+  ParsedCallLetterResult,
   PassArtifact,
   PassDocumentPayload,
   ReadinessItem,
@@ -182,14 +185,7 @@ export const api = {
     return { success: true, data: created };
   },
 
-  async parseCallLetter(file: File): Promise<
-    ApiResponse<{
-      eventName: string;
-      eventDate: string;
-      venue: string;
-      requiredDocs: EventRequirement[];
-    }>
-  > {
+  async parseCallLetter(file: File): Promise<ApiResponse<ParsedCallLetterResult>> {
     if (!USE_MOCK) {
       const form = new FormData();
       form.append('file', file);
@@ -203,19 +199,23 @@ export const api = {
     return {
       success: true,
       data: {
-        eventName: cleanName.length > 4 ? `${cleanName} · Verification` : 'Spring Internship Drive 2027',
-        eventDate: '19 Jan 2027',
-        venue: 'Innovation Center · Bay 03',
+        source: 'fallback',
+        fallback: true,
+        event: {
+          name: cleanName.length > 4 ? `${cleanName} · Verification` : 'Spring Internship Drive 2027',
+          organizer: 'Campus Placement Cell',
+          date: '2027-01-19',
+          venue: 'Innovation Center · Bay 03',
+          reportingTime: '09:30 AM',
+        },
         requiredDocs: [
-          { type: 'aadhaar', label: 'Aadhaar Card', mandatory: true, issuerPreferred: true },
-          { type: 'pan', label: 'PAN Card', mandatory: true, issuerPreferred: true },
-          { type: 'class_10', label: 'Class 10 Marksheet', mandatory: true, issuerPreferred: true },
-          { type: 'class_12', label: 'Class 12 Marksheet', mandatory: true, issuerPreferred: true },
-          { type: 'degree_transcript', label: 'Semester 7 Transcript', mandatory: true, issuerPreferred: true },
-          { type: 'passport_photo', label: 'Passport Photo', mandatory: true, issuerPreferred: false },
-          { type: 'call_letter', label: 'Drive Call Letter', mandatory: true, issuerPreferred: true },
-          { type: 'noc_letter', label: 'Internship NOC', mandatory: false, issuerPreferred: false },
+          { type: 'aadhaar', mandatory: true, copies: 1, notes: 'Original + photocopy', evidence: '', confidence: 'low' },
+          { type: 'pan', mandatory: true, copies: 1, notes: 'Original + photocopy', evidence: '', confidence: 'low' },
+          { type: 'marksheet_10', mandatory: true, copies: 1, notes: 'Class 10 marksheet', evidence: '', confidence: 'low' },
+          { type: 'marksheet_12', mandatory: true, copies: 1, notes: 'Class 12 marksheet', evidence: '', confidence: 'low' },
+          { type: 'photo', mandatory: true, copies: 2, notes: 'Passport-size photo', evidence: '', confidence: 'low' },
         ],
+        warnings: ['Mock mode active; showing sample checklist.'],
       },
     };
   },
@@ -279,6 +279,7 @@ export const api = {
           type: d.type,
           title: catalogEntry?.label || d.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
           trustLevel: d.trust === 'issuer-verified' ? 'issuer_verified' : 'self_declared',
+          source: d.source === 'digilocker' ? 'digilocker' : 'upload',
           sizeBytes: typeof d.metadata?.fileSizeKB === 'number' ? d.metadata.fileSizeKB * 1024 : 0,
           uploadedAt: d.createdAt || new Date().toISOString(),
           sha256: d.sha256 || '',
@@ -315,6 +316,8 @@ export const api = {
     leaves: string[];
     sizeBytes?: number;
     trustLevel?: VaultDocument['trustLevel'];
+    importToken?: string;
+    source?: 'upload' | 'digilocker';
   }): Promise<ApiResponse<VaultDocument>> {
     if (!USE_MOCK) {
       // Strip client-only fields; server schema is strict and rejects unknowns.
@@ -326,6 +329,7 @@ export const api = {
         sha256: payload.sha256,
         merkleRoot: payload.merkleRoot,
         leaves: payload.leaves,
+        ...(payload.importToken ? { importToken: payload.importToken } : {}),
         metadata: {
           // metadata.holderName → name, sizeBytes → fileSizeKB
           ...(payload.metadata.holderName !== undefined && { name: payload.metadata.holderName }),
@@ -337,11 +341,16 @@ export const api = {
       // Reconstruct a full VaultDocument from local context so the UI can render it.
       const serverDoc = data?.data?.document ?? {};
       const catalogEntry = DOCUMENT_CATALOG.find((c) => c.type === payload.type);
+      const resolvedTrust: VaultDocument['trustLevel'] =
+        serverDoc.trust === 'issuer-verified'
+          ? 'issuer_verified'
+          : (payload.trustLevel ?? 'self_declared');
       const reconstructed: VaultDocument = {
         id: String(serverDoc.id ?? `doc-${Date.now().toString(36)}`),
         type: payload.type,
         title: payload.title || catalogEntry?.label || 'Uploaded Document',
-        trustLevel: (payload.trustLevel ?? 'self_declared') as VaultDocument['trustLevel'],
+        trustLevel: resolvedTrust,
+        source: payload.importToken ? 'digilocker' : (payload.source ?? 'upload'),
         sizeBytes: payload.sizeBytes ?? 192000,
         uploadedAt: new Date().toISOString(),
         sha256: payload.sha256,
@@ -962,5 +971,35 @@ export const api = {
     await delay(100);
     const store = await loadMockStore();
     return { success: true, data: store.audit };
+  },
+
+  async getDigilockerConfig(): Promise<ApiResponse<{ mode: 'mock' | 'real' }>> {
+    if (!USE_MOCK) {
+      const { data } = await http.get('/api/digilocker/config');
+      return data;
+    }
+    return { success: true, data: { mode: 'mock' } };
+  },
+
+  async connectDigilocker(): Promise<ApiResponse<{ url: string }>> {
+    const { data } = await http.post('/api/digilocker/connect');
+    return data;
+  },
+
+  async getDigilockerDocuments(): Promise<ApiResponse<{ documents: DigilockerIssuedDoc[] }>> {
+    const { data } = await http.get('/api/digilocker/documents');
+    return data;
+  },
+
+  async importDigilockerDocuments(
+    docIds: string[]
+  ): Promise<ApiResponse<{ items: DigilockerImportItem[] }>> {
+    const { data } = await http.post('/api/digilocker/import', { docIds });
+    return data;
+  },
+
+  async disconnectDigilocker(): Promise<ApiResponse<{ disconnected: boolean }>> {
+    const { data } = await http.post('/api/digilocker/disconnect');
+    return data;
   },
 };

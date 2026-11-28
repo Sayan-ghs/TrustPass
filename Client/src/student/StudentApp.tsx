@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   QrCode,
@@ -7,16 +7,24 @@ import {
   ArrowsLeftRight,
   CalendarBlank,
   CheckCircle,
+  Bank,
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import type { EventItem, EventReadiness, PassArtifact, VaultDocument } from '../types';
+import type {
+  EventItem,
+  EventReadiness,
+  ParsedCallLetterDoc,
+  PassArtifact,
+  VaultDocument,
+} from '../types';
 import { EventCard } from './EventCard';
 import { UploadZone } from './UploadZone';
 import { DocGrid } from './DocGrid';
 import { CommandBar, type QuickActionType } from './CommandBar';
 import { PassSheet } from './PassSheet';
+import { DigilockerModal } from './DigilockerModal';
 
 function getGreeting(): string {
   const hr = new Date().getHours();
@@ -44,6 +52,10 @@ export const StudentApp: React.FC = () => {
   const [selectedDocType, setSelectedDocType] = useState('college_id');
   const [callLetterMode, setCallLetterMode] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [digilockerMode, setDigilockerMode] = useState<'mock' | 'real'>('mock');
+  const [digilockerOpen, setDigilockerOpen] = useState(false);
+  const [digilockerConnecting, setDigilockerConnecting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -77,8 +89,79 @@ export const StudentApp: React.FC = () => {
 
   useEffect(() => {
     void loadAll();
+    api
+      .getDigilockerConfig()
+      .then((r) => {
+        if (r.success && r.data?.mode) setDigilockerMode(r.data.mode);
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const dl = searchParams.get('digilocker');
+    if (!dl) return;
+    if (dl === 'connected') {
+      setDigilockerOpen(true);
+    } else if (dl === 'denied') {
+      toast.error('DigiLocker access was denied. You can retry anytime.');
+    } else if (dl === 'error') {
+      toast.error('DigiLocker connection failed. Please try again.');
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('digilocker');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const handleConnectDigilocker = async () => {
+    setDigilockerConnecting(true);
+    try {
+      const res = await api.connectDigilocker();
+      if (!res.success || !res.data?.url) {
+        throw new Error(res.error || 'Could not start DigiLocker connection');
+      }
+      window.location.assign(res.data.url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'DigiLocker connection failed');
+      setDigilockerConnecting(false);
+    }
+  };
+
+  const handleChecklistApplied = (checklist: {
+    event: { name: string | null; organizer: string | null; date: string | null; venue: string | null; reportingTime: string | null };
+    requiredDocs: ParsedCallLetterDoc[];
+  }) => {
+    const items = checklist.requiredDocs.map((r) => {
+      const matchedDoc = vault.find((v) => v.type === r.type);
+      const status = matchedDoc
+        ? matchedDoc.trustLevel === 'issuer_verified'
+          ? ('ready' as const)
+          : ('self_declared' as const)
+        : ('missing' as const);
+      return {
+        type: r.type,
+        label: r.type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        mandatory: r.mandatory,
+        status,
+        note: r.notes || (r.mandatory ? 'Mandatory' : 'Optional'),
+      };
+    });
+    const mandatoryItems = items.filter((i) => i.mandatory);
+    const readyCount = mandatoryItems.filter((i) => i.status !== 'missing').length;
+    const scorePercent =
+      mandatoryItems.length === 0 ? 100 : Math.round((readyCount / mandatoryItems.length) * 100);
+    setReadiness({
+      eventId: selectedEventId || 'personal-checklist',
+      eventName: checklist.event.name || 'Scanned Call Letter Checklist',
+      eventDate: checklist.event.date || 'Upcoming',
+      scorePercent,
+      readyCount,
+      totalCount: items.length,
+      items,
+      mismatches: [],
+    });
+    setEventExpanded(true);
+  };
 
   const refreshReadiness = useCallback(async (eventId: string) => {
     if (!eventId) return;
@@ -323,6 +406,7 @@ export const StudentApp: React.FC = () => {
                 holderName={user?.name || 'Student'}
                 onUploaded={handleUploaded}
                 onParsedEventCreated={(newEventId) => void loadAll(newEventId)}
+                onChecklistApplied={handleChecklistApplied}
                 fileInputRef={fileInputRef}
                 cameraInputRef={cameraInputRef}
               />
@@ -418,13 +502,29 @@ export const StudentApp: React.FC = () => {
 
             {/* Vault Grid */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <h2 className="text-base font-semibold text-slate-900">
                   Your Encrypted Vault
                 </h2>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
-                  AES-256-GCM · SHA-256
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={digilockerConnecting}
+                    onClick={() => void handleConnectDigilocker()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/80 border border-slate-900/12 text-xs font-medium text-slate-800 hover:bg-white transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Bank size={14} className="text-emerald-700" />
+                    <span>{digilockerConnecting ? 'Connecting…' : 'Connect with DigiLocker'}</span>
+                    {digilockerMode === 'mock' && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 font-mono text-[9px] uppercase tracking-wider">
+                        Demo mode
+                      </span>
+                    )}
+                  </button>
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
+                    AES-256-GCM · SHA-256
+                  </span>
+                </div>
               </div>
               <DocGrid docs={vault} onDelete={handleDeleteDoc} />
             </div>
@@ -441,6 +541,20 @@ export const StudentApp: React.FC = () => {
         vault={vault}
         passes={passes}
         onPassesChange={setPasses}
+      />
+
+      <DigilockerModal
+        open={digilockerOpen}
+        onClose={() => setDigilockerOpen(false)}
+        existingVault={vault}
+        holderName={user?.name || 'Student'}
+        onImported={(importedDocs) => {
+          setVault((prev) => {
+            const types = new Set(importedDocs.map((d) => d.type));
+            return [...importedDocs, ...prev.filter((d) => !types.has(d.type))];
+          });
+          void refreshReadiness(selectedEventId);
+        }}
       />
     </div>
   );

@@ -11,9 +11,10 @@ import {
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
+import { CallLetterScanner } from '../components/CallLetterScanner';
 import { buildMerkle, encrypt, generatePassKey, hash, shortHash } from '../crypto';
 import { DOCUMENT_CATALOG } from '../mocks/data';
-import type { EventRequirement, VaultDocument } from '../types';
+import type { EventRequirement, ParsedCallLetterDoc, VaultDocument } from '../types';
 
 interface UploadZoneProps {
   selectedDocType: string;
@@ -24,6 +25,10 @@ interface UploadZoneProps {
   holderName: string;
   onUploaded: (doc: VaultDocument) => void;
   onParsedEventCreated: (eventId: string) => void;
+  onChecklistApplied?: (checklist: {
+    event: { name: string | null; organizer: string | null; date: string | null; venue: string | null; reportingTime: string | null };
+    requiredDocs: ParsedCallLetterDoc[];
+  }) => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   cameraInputRef: React.RefObject<HTMLInputElement | null>;
 }
@@ -50,6 +55,7 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
   holderName,
   onUploaded,
   onParsedEventCreated,
+  onChecklistApplied,
   fileInputRef,
   cameraInputRef,
 }) => {
@@ -79,7 +85,16 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         setStage('idle');
         return;
       }
-      setParsedResult(res.data);
+      setParsedResult({
+        eventName: res.data.event?.name || 'Scanned Event Notice',
+        eventDate: res.data.event?.date || 'Upcoming',
+        venue: res.data.event?.venue || 'Verification Desk',
+        requiredDocs: (res.data.requiredDocs || []).map((r) => ({
+          type: r.type,
+          label: r.type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          mandatory: r.mandatory,
+        })),
+      });
       setVisibleParsedCount(0);
       res.data.requiredDocs.forEach((_, idx) => {
         window.setTimeout(() => {
@@ -214,6 +229,17 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         )}
       </div>
 
+      {/* Call Letter Scanner mode */}
+      {callLetterMode ? (
+        <CallLetterScanner
+          mode="student"
+          onStudentChecklistApply={(result) => {
+            onChecklistApplied?.(result);
+            onCallLetterModeChange(false);
+          }}
+        />
+      ) : (
+      <>
       {/* Dashed drop & capture zone */}
       <div
         onDragOver={(e) => {
@@ -452,6 +478,8 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+      </>
+      )}
     </section>
   );
 };

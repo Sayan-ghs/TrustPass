@@ -1,0 +1,144 @@
+import crypto from 'node:crypto';
+import { STANDARD_FALLBACK_CHECKLIST } from '../../config/documentTypes.js';
+import { extractCallLetter } from '../llm/gemini.js';
+import { getCachedCallLetter, setCachedCallLetter } from './cache.js';
+import { runOcrFallback } from './ocrFallback.js';
+import { preprocessCallLetter } from './preprocess.js';
+import { callLetterExtractionSchema, normalizeEvidenceWords } from './schema.js';
+import { validateCallLetterFile } from './validator.js';
+
+function emptyEvent() {
+  return {
+    name: null,
+    organizer: null,
+    date: null,
+    venue: null,
+    reportingTime: null
+  };
+}
+
+function buildWarnings({ lowQuality, partiallyUnreadable, requiredDocs, eventDate }) {
+  const warnings = [];
+  if (lowQuality) {
+    warnings.push('Low image resolution detected; please verify extracted items carefully.');
+  }
+  if (partiallyUnreadable) {
+    warnings.push('Parts of the notice were hard to read.');
+  }
+  if (!requiredDocs || requiredDocs.length === 0) {
+    warnings.push('No required documents were found in the notice.');
+  }
+  if (requiredDocs && requiredDocs.length > 20) {
+    warnings.push('More than 20 required documents detected; please review for duplicates.');
+  }
+  if (eventDate) {
+    const parsed = new Date(eventDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (parsed < today) {
+        warnings.push('The extracted event date is in the past.');
+      }
+    }
+  }
+  return warnings;
+}
+
+// FEATURE: End-to-end call-letter parsing pipeline:
+// validate magic bytes -> LRU SHA-256 cache -> sharp preprocess -> Gemini 4 Hydrogen -> Tesseract OCR rules -> standard checklist.
+export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
+  const detectedMime = validateCallLetterFile(rawBuffer, reportedMimeType);
+  const fileSha256 = crypto.createHash('sha256').update(rawBuffer).digest('hex');
+
+  const cached = getCachedCallLetter(fileSha256);
+  if (cached) {
+    return cached;
+  }
+
+  const preprocessed = await preprocessCallLetter(rawBuffer, detectedMime);
+
+  // 1. Primary extraction: Gemini 4 Hydrogen
+  try {
+    const rawModelOutput = await extractCallLetter(preprocessed.buffer, preprocessed.mimeType);
+    const validated = callLetterExtractionSchema.parse(rawModelOutput);
+
+    const requiredDocs = validated.requiredDocs.map((item) => {
+      const evidence = normalizeEvidenceWords(item.evidence);
+      // Lower confidence when no verbatim evidence justifies the item
+      const confidence = !evidence && item.confidence === 'high' ? 'medium' : item.confidence;
+      return {
+        type: item.type,
+        mandatory: item.mandatory,
+        copies: item.copies,
+        notes: item.notes,
+        evidence,
+        confidence
+      };
+    });
+
+    const result = {
+      source: 'gemini',
+      fallback: false,
+      event: validated.event,
+      requiredDocs,
+      warnings: buildWarnings({
+        lowQuality: preprocessed.lowQuality,
+        partiallyUnreadable: validated.partiallyUnreadable,
+        requiredDocs,
+        eventDate: validated.event.date
+      })
+    };
+
+    setCachedCallLetter(fileSha256, result);
+    return result;
+  } catch (err) {
+    // Never log file contents or extracted text — log only the high-level error code/message
+    console.warn(`Call-letter Gemini extraction unavailable (${err?.code || err?.message || 'error'}); falling back`);
+  }
+
+  // 2. Fallback 1 (images only): tesseract.js OCR (eng+hin+ben) + multilingual keyword matcher
+  if (detectedMime !== 'application/pdf') {
+    try {
+      const ocr = await runOcrFallback(preprocessed.buffer);
+      if (ocr.requiredDocs.length > 0) {
+        const result = {
+          source: 'ocr_rules',
+          fallback: true,
+          event: emptyEvent(),
+          requiredDocs: ocr.requiredDocs,
+          warnings: buildWarnings({
+            lowQuality: preprocessed.lowQuality,
+            partiallyUnreadable: ocr.textLength < 40,
+            requiredDocs: ocr.requiredDocs,
+            eventDate: null
+          })
+        };
+        setCachedCallLetter(fileSha256, result);
+        return result;
+      }
+    } catch (ocrErr) {
+      console.warn(`Call-letter OCR fallback failed (${ocrErr?.message || 'error'})`);
+    }
+  }
+
+  // 3. Fallback 2: Standard checklist
+  const fallbackDocs = STANDARD_FALLBACK_CHECKLIST.map((item) => ({ ...item }));
+  const fallbackResult = {
+    source: 'fallback',
+    fallback: true,
+    event: emptyEvent(),
+    requiredDocs: fallbackDocs,
+    warnings: [
+      'Could not extract requirements automatically; loaded standard checklist.',
+      ...buildWarnings({
+        lowQuality: preprocessed.lowQuality,
+        partiallyUnreadable: false,
+        requiredDocs: fallbackDocs,
+        eventDate: null
+      })
+    ]
+  };
+
+  setCachedCallLetter(fileSha256, fallbackResult);
+  return fallbackResult;
+}

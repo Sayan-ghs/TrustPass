@@ -9,6 +9,7 @@ import {
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
+import { CallLetterScanner } from '../components/CallLetterScanner';
 import { DOCUMENT_CATALOG } from '../mocks/data';
 import type { EventItem, EventRequirement } from '../types';
 
@@ -34,6 +35,7 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
   ]);
   const [parsing, setParsing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const parseInputRef = useRef<HTMLInputElement | null>(null);
 
   const toggleDocInList = (type: string, label: string) => {
@@ -59,10 +61,16 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
       if (!res.success || !res.data) {
         throw new Error(res.error || 'Parse failed');
       }
-      setName(res.data.eventName);
-      setDate(res.data.eventDate);
-      setVenue(res.data.venue);
-      setRequiredDocs(res.data.requiredDocs);
+      setName(res.data.event?.name || '');
+      setDate(res.data.event?.date || '');
+      setVenue(res.data.event?.venue || '');
+      setRequiredDocs(
+        (res.data.requiredDocs || []).map((r) => ({
+          type: r.type,
+          label: r.type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          mandatory: r.mandatory,
+        }))
+      );
       toast.success(`Populated ${res.data.requiredDocs.length} required documents from call letter`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to parse call letter');
@@ -134,14 +142,26 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
             <button
               type="button"
               disabled={parsing}
-              onClick={() => parseInputRef.current?.click()}
+              onClick={() => setScannerOpen((v) => !v)}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-amber/45 bg-amber/10 text-amber font-mono text-[11px] uppercase tracking-wider hover:bg-amber/20 transition-colors cursor-pointer"
             >
               <FileArrowUp size={15} />
-              <span>{parsing ? 'Parsing…' : 'Parse Call Letter'}</span>
+              <span>{scannerOpen ? 'Close Scanner' : 'Scan Call Letter'}</span>
             </button>
           </div>
         </div>
+
+        {scannerOpen && (
+          <div className="pb-4 border-b border-white/10">
+            <CallLetterScanner
+              mode="organizer"
+              onOrganizerEventCreated={(ev) => {
+                onCreated(ev);
+                setScannerOpen(false);
+              }}
+            />
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2">

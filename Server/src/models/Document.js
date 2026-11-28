@@ -23,6 +23,12 @@ const documentSchema = new mongoose.Schema(
       enum: ['issuer-verified', 'self-declared'],
       default: 'self-declared'
     },
+    // FEATURE: Track origin so DigiLocker-imported docs are distinguishable from manual uploads.
+    source: {
+      type: String,
+      enum: ['upload', 'digilocker'],
+      default: 'upload'
+    },
     issuerId: { type: String },
     issuerSig: { type: String },
     metadata: { type: metadataSchema, default: () => ({}) }

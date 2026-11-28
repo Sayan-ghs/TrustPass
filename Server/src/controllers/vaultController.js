@@ -1,4 +1,6 @@
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { env } from '../config/env.js';
 import Document from '../models/Document.js';
 import Vault from '../models/Vault.js';
 import { writeAuditLog } from '../services/audit.js';
@@ -30,6 +32,7 @@ export const addDocumentSchema = z.object({
   iv: base64Schema,
   sha256: hashSchema,
   metadata: metadataSchema.default({}),
+  importToken: z.string().min(1).max(4096).optional(),
   ...vaultStateSchema.shape
 }).strict();
 
@@ -40,7 +43,35 @@ export const documentIdSchema = z.object({
 });
 
 export async function addDocument(req, res) {
-  const { type, ciphertext, iv, sha256, metadata, merkleRoot, leaves } = req.body;
+  const { type, ciphertext, iv, sha256, metadata, merkleRoot, leaves, importToken } = req.body;
+
+  // FEATURE: Verify optional DigiLocker importToken; reject invalid/tampered tokens with 400.
+  let trust = 'self-declared';
+  let source = 'upload';
+  let issuerId;
+
+  if (importToken) {
+    let claims;
+    try {
+      claims = jwt.verify(importToken, env.JWT_SECRET);
+    } catch {
+      return sendError(res, 'Invalid or expired DigiLocker importToken', 400);
+    }
+
+    if (
+      typeof claims !== 'object' ||
+      claims.source !== 'digilocker' ||
+      claims.userId !== req.user.id ||
+      String(claims.sha256 || '').toLowerCase() !== sha256.toLowerCase() ||
+      claims.type !== type
+    ) {
+      return sendError(res, 'DigiLocker importToken does not match uploaded document', 400);
+    }
+
+    trust = 'issuer-verified';
+    source = 'digilocker';
+    issuerId = claims.issuerId;
+  }
 
   const document = await Document.create({
     userId: req.user._id,
@@ -48,7 +79,9 @@ export async function addDocument(req, res) {
     ciphertext,
     iv,
     sha256,
-    trust: 'self-declared',
+    trust,
+    source,
+    ...(issuerId ? { issuerId } : {}),
     metadata
   });
 
@@ -77,7 +110,7 @@ export async function addDocument(req, res) {
 export async function getVault(req, res) {
   const [documents, vault] = await Promise.all([
     Document.find({ userId: req.user._id })
-      .select('type sha256 trust issuerId issuerSig metadata createdAt updatedAt')
+      .select('type sha256 trust source issuerId issuerSig metadata createdAt updatedAt')
       .sort({ createdAt: -1 })
       .lean(),
     Vault.findOne({ userId: req.user._id }).select('merkleRoot').lean()
@@ -89,6 +122,7 @@ export async function getVault(req, res) {
       type: document.type,
       sha256: document.sha256,
       trust: document.trust,
+      source: document.source || 'upload',
       issuerId: document.issuerId,
       issuerSig: document.issuerSig,
       metadata: document.metadata,

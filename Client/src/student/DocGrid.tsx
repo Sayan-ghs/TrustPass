@@ -69,6 +69,11 @@ export const DocGrid: React.FC<DocGridProps> = ({ docs, onDelete }) => {
                       >
                         {verified ? 'Issuer verified' : 'Self declared'}
                       </span>
+                      {doc.source === 'digilocker' && (
+                        <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-800 font-mono text-[9px] uppercase tracking-wider">
+                          From DigiLocker
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

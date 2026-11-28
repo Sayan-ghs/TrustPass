@@ -183,6 +183,16 @@ async function main() {
     return `entries=${r.data.entries.length}`;
   });
 
+  await step('Get DigiLocker config (student)', async () => {
+    const r = await req('/api/digilocker/config', { token: studentToken });
+    return `mode=${r.data.mode}`;
+  });
+
+  await step('Connect DigiLocker (student)', async () => {
+    const r = await req('/api/digilocker/connect', { method: 'POST', token: studentToken });
+    return `url=${r.data.url.slice(0, 48)}...`;
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   process.exitCode = failed > 0 ? 1 : 0;
 }

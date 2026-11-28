@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import {
   createEvent,
   createEventSchema,
@@ -10,12 +11,28 @@ import {
   parseCallLetterSchema,
   parseEventCallLetter
 } from '../controllers/eventsController.js';
+import { DOCUMENT_TYPES } from '../config/documentTypes.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { uploadCallLetter } from '../middleware/uploadCallLetter.js';
 import { validateBody, validateParams } from '../middleware/validate.js';
+import { sendError, sendSuccess } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
+
+// FEATURE: Per-user rate limit of 10 call-letter parses per minute.
+const parseRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (req, res) => sendError(res, 'Too many call letter scans. Please wait a minute.', 429)
+});
+
+router.get('/document-types', (req, res) => {
+  return sendSuccess(res, { documentTypes: DOCUMENT_TYPES });
+});
 
 router.use(requireAuth);
 router.post(
@@ -25,9 +42,11 @@ router.post(
   asyncHandler(createEvent)
 );
 router.get('/', asyncHandler(listEvents));
+// FEATURE: Allow both students (candidates) and organizers (verifiers/admins) to parse call letters.
 router.post(
   '/parse',
-  requireRole('candidate', 'admin'),
+  requireRole('candidate', 'verifier', 'admin'),
+  parseRateLimit,
   uploadCallLetter,
   validateBody(parseCallLetterSchema),
   asyncHandler(parseEventCallLetter)

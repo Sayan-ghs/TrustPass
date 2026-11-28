@@ -27,6 +27,7 @@ export interface VaultDocument {
   type: string;
   title: string;
   trustLevel: DocTrustLevel;
+  source?: 'upload' | 'digilocker';
   sizeBytes: number;
   uploadedAt: string;
   sha256: string;
@@ -191,4 +192,54 @@ export interface ApiResponse<T> {
   success: boolean;
   data?: T;
   error?: string;
+}
+
+export interface ParsedCallLetterDoc {
+  type: string;
+  mandatory: boolean;
+  copies: number | null;
+  notes: string;
+  evidence: string;
+  confidence: 'high' | 'medium' | 'low';
+}
+
+export interface ParsedCallLetterResult {
+  source: 'gemini' | 'ocr_rules' | 'fallback';
+  fallback: boolean;
+  event: {
+    name: string | null;
+    organizer: string | null;
+    date: string | null;
+    venue: string | null;
+    reportingTime: string | null;
+  };
+  requiredDocs: ParsedCallLetterDoc[];
+  warnings: string[];
+}
+
+export interface DigilockerIssuedDoc {
+  docId: string;
+  type: string;
+  title: string;
+  issuer: string;
+  issuerId: string;
+  issuedOn: string | null;
+  holderName?: string;
+  dob?: string;
+}
+
+export interface DigilockerImportItem {
+  docId: string;
+  type: string;
+  title: string;
+  fileBase64: string;
+  mimeType: string;
+  metadata: {
+    name?: string;
+    dob?: string;
+    issuedOn?: string;
+    expiresOn?: string;
+  };
+  issuerId: string;
+  importToken: string;
 }
