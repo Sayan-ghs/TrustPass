@@ -99,8 +99,8 @@ function getPrimaryClientOrigin() {
 }
 
 export const mockProvider = {
-  getAuthorizeUrl({ state, codeChallenge }) {
-    const base = getPrimaryClientOrigin();
+  getAuthorizeUrl({ state, codeChallenge, clientOrigin }) {
+    const base = (clientOrigin || getPrimaryClientOrigin()).replace(/\/$/, '');
     const params = new URLSearchParams({
       state,
       code_challenge: codeChallenge

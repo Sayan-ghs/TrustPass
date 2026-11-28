@@ -17,6 +17,18 @@ function getPrimaryClientOrigin() {
   return (env.CLIENT_ORIGIN || 'http://localhost:3000').split(',')[0].trim().replace(/\/$/, '');
 }
 
+function resolveAllowedClientOrigin(req) {
+  const allowed = (env.CLIENT_ORIGIN || 'http://localhost:3000')
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+  const reqOrigin = (req.get('origin') || '').trim().replace(/\/$/, '');
+  if (reqOrigin && allowed.includes(reqOrigin)) {
+    return reqOrigin;
+  }
+  return allowed[0] || 'http://localhost:3000';
+}
+
 function generatePkcePair() {
   const codeVerifier = crypto.randomBytes(32).toString('base64url');
   const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
@@ -32,11 +44,13 @@ export async function connectDigilocker(req, res) {
   const state = crypto.randomBytes(24).toString('base64url');
   const { codeVerifier, codeChallenge } = generatePkcePair();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const clientOrigin = resolveAllowedClientOrigin(req);
 
   await DigilockerSession.create({
     userId: req.user._id,
     state,
     codeVerifier,
+    clientOrigin,
     status: 'pending',
     expiresAt
   });
@@ -44,30 +58,34 @@ export async function connectDigilocker(req, res) {
   const url = provider.getAuthorizeUrl({
     userId: req.user.id,
     state,
-    codeChallenge
+    codeChallenge,
+    clientOrigin
   });
 
   return sendSuccess(res, { url });
 }
 
 export async function handleCallback(req, res) {
-  const clientOrigin = getPrimaryClientOrigin();
+  const fallbackOrigin = getPrimaryClientOrigin();
   const { state, code, error } = req.query;
 
   if (error === 'access_denied') {
+    let origin = fallbackOrigin;
     if (typeof state === 'string') {
-      await DigilockerSession.deleteOne({ state });
+      const existing = await DigilockerSession.findOneAndDelete({ state }).lean();
+      if (existing?.clientOrigin) origin = existing.clientOrigin;
     }
-    return res.redirect(`${clientOrigin}/student?digilocker=denied`);
+    return res.redirect(`${origin}/student?digilocker=denied`);
   }
 
   if (typeof state !== 'string' || typeof code !== 'string' || !state || !code) {
-    return res.redirect(`${clientOrigin}/student?digilocker=error`);
+    return res.redirect(`${fallbackOrigin}/student?digilocker=error`);
   }
 
   const session = await DigilockerSession.findOne({ state });
+  const origin = session?.clientOrigin || fallbackOrigin;
   if (!session || session.expiresAt.getTime() <= Date.now()) {
-    return res.redirect(`${clientOrigin}/student?digilocker=error`);
+    return res.redirect(`${origin}/student?digilocker=error`);
   }
 
   try {
@@ -81,11 +99,11 @@ export async function handleCallback(req, res) {
     session.status = 'connected';
     await session.save();
 
-    return res.redirect(`${clientOrigin}/student?digilocker=connected`);
+    return res.redirect(`${origin}/student?digilocker=connected`);
   } catch {
     session.status = 'error';
     await session.save();
-    return res.redirect(`${clientOrigin}/student?digilocker=error`);
+    return res.redirect(`${origin}/student?digilocker=error`);
   }
 }
 

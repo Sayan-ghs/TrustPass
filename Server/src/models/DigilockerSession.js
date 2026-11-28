@@ -6,6 +6,7 @@ const digilockerSessionSchema = new mongoose.Schema(
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     state: { type: String, required: true, unique: true, index: true },
     codeVerifier: { type: String, required: true },
+    clientOrigin: { type: String, default: '' },
     accessToken: { type: String, default: null },
     status: {
       type: String,
