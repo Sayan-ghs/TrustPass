@@ -5,6 +5,10 @@ import type { UserRole } from './types';
 import { Landing } from './pages/Landing';
 import { SignIn } from './pages/SignIn';
 import { Register } from './pages/Register';
+import { StudentSignIn } from './pages/StudentSignIn';
+import { StudentRegister } from './pages/StudentRegister';
+import { OrganizerSignIn } from './pages/OrganizerSignIn';
+import { OrganizerRegister } from './pages/OrganizerRegister';
 import { NotFound } from './pages/NotFound';
 
 const StudentApp = React.lazy(() =>
@@ -24,14 +28,16 @@ function RouteFallback() {
 
 function ProtectedRoute({
   allowedRoles,
+  signInPath,
   children,
 }: {
   allowedRoles: UserRole[];
+  signInPath: string;
   children: React.ReactNode;
 }) {
   const { isAuthenticated, user } = useAuth();
   if (!isAuthenticated || !user) {
-    return <Navigate to="/signin" replace />;
+    return <Navigate to={signInPath} replace />;
   }
   if (!allowedRoles.includes(user.role)) {
     const fallback = user.role === 'candidate' ? '/student' : '/organizer';
@@ -41,7 +47,7 @@ function ProtectedRoute({
 }
 
 /**
- * Application router covering Landing (/), Auth (/signin, /register),
+ * Application router covering Landing (/), Auth (/signin, /register, role-specific routes),
  * Protected Student App (/student), Protected Organizer Console (/organizer), and 404 (*).
  */
 export const AppRouter: React.FC = () => {
@@ -52,10 +58,14 @@ export const AppRouter: React.FC = () => {
           <Route path="/" element={<Landing />} />
           <Route path="/signin" element={<SignIn />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/student/signin" element={<StudentSignIn />} />
+          <Route path="/student/register" element={<StudentRegister />} />
+          <Route path="/organizer/signin" element={<OrganizerSignIn />} />
+          <Route path="/organizer/register" element={<OrganizerRegister />} />
           <Route
             path="/student"
             element={
-              <ProtectedRoute allowedRoles={['candidate']}>
+              <ProtectedRoute allowedRoles={['candidate']} signInPath="/student/signin">
                 <StudentApp />
               </ProtectedRoute>
             }
@@ -63,7 +73,7 @@ export const AppRouter: React.FC = () => {
           <Route
             path="/organizer"
             element={
-              <ProtectedRoute allowedRoles={['verifier', 'admin']}>
+              <ProtectedRoute allowedRoles={['verifier', 'admin']} signInPath="/organizer/signin">
                 <OrganizerApp />
               </ProtectedRoute>
             }

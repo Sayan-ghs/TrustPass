@@ -38,6 +38,8 @@ const passSchema = new mongoose.Schema(
     publicKey: { type: String, required: true },
     signature: { type: String, required: true },
     expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 86400 } },
+    // FIX: Added shortCode for human-readable QR display and scanner lookup.
+    shortCode: { type: String, unique: true, sparse: true, index: true },
     revoked: { type: Boolean, default: false },
     status: {
       type: String,

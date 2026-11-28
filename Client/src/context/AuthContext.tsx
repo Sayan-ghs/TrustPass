@@ -1,7 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { LandingRole, User, UserRole } from '../types';
+import { USE_MOCK } from '../lib/api';
 import { loadMockStore } from '../mocks/data';
-import { authService, type VerifyOtpPayload } from '../services/authService';
+import {
+  authService,
+  type OrganizerLoginPayload,
+  type OrganizerRegisterPayload,
+  type StudentLoginPayload,
+  type StudentRegisterPayload,
+} from '../services/authService';
 
 interface AuthContextValue {
   user: User | null;
@@ -9,27 +16,21 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   loading: boolean;
   setSession: (token: string, user: User) => void;
-  login: (payload: AuthPayload) => Promise<User>;
-  register: (payload: AuthPayload & { name: string; email: string }) => Promise<User>;
+  studentLogin: (payload: StudentLoginPayload) => Promise<User>;
+  studentRegister: (payload: StudentRegisterPayload) => Promise<User>;
+  organizerLogin: (payload: OrganizerLoginPayload) => Promise<User>;
+  organizerRegister: (payload: OrganizerRegisterPayload) => Promise<User>;
   logout: () => void;
   hasRole: (role: UserRole | UserRole[]) => boolean;
   isStudent: boolean;
   isOrganizer: boolean;
-  quickDemoLogin: (role: 'student' | 'organizer') => Promise<User>;
+  quickDemoLogin: (role: LandingRole) => Promise<User | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const TOKEN_KEY = 'trustpass_token';
 const USER_KEY = 'trustpass_user';
-
-type AuthPayload = Omit<VerifyOtpPayload, 'role'> & { role: UserRole | LandingRole };
-
-function toApiRole(role: UserRole | LandingRole): UserRole {
-  if (role === 'student') return 'candidate';
-  if (role === 'organizer') return 'verifier';
-  return role;
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
@@ -42,11 +43,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   });
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    // Warm up the seeded mock store on app boot so demo logins and scanner verifications are instant.
-    loadMockStore().catch(() => {});
-  }, []);
 
   const setSession = useCallback((nextToken: string, nextUser: User) => {
     localStorage.setItem(TOKEN_KEY, nextToken);
@@ -62,14 +58,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
-  const authenticate = useCallback(
-    async (payload: AuthPayload): Promise<User> => {
+  useEffect(() => {
+    if (USE_MOCK) {
+      loadMockStore().catch(() => {});
+      return;
+    }
+    // Refresh current user from DB on boot when a real token exists so stale names never persist.
+    if (token && !token.startsWith('tp_demo_jwt_') && !token.startsWith('tp_mock_jwt_')) {
+      authService
+        .getMe()
+        .then((freshUser) => {
+          localStorage.setItem(USER_KEY, JSON.stringify(freshUser));
+          setUser(freshUser);
+        })
+        .catch(() => {
+          // If token is invalid/expired, 401 interceptor handles clearing session.
+        });
+    } else if (token && (token.startsWith('tp_demo_jwt_') || token.startsWith('tp_mock_jwt_'))) {
+      // Clear legacy fake demo tokens when running against real backend.
+      logout();
+    }
+  }, [token, logout]);
+
+  const studentLogin = useCallback(
+    async (payload: StudentLoginPayload): Promise<User> => {
       setLoading(true);
       try {
-        const session = await authService.verifyOtp({
-          ...payload,
-          role: toApiRole(payload.role),
-        });
+        const session = await authService.studentLogin(payload);
+        setSession(session.token, session.user);
+        return session.user;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [setSession]
+  );
+
+  const studentRegister = useCallback(
+    async (payload: StudentRegisterPayload): Promise<User> => {
+      setLoading(true);
+      try {
+        const session = await authService.studentRegister(payload);
+        setSession(session.token, session.user);
+        return session.user;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [setSession]
+  );
+
+  const organizerLogin = useCallback(
+    async (payload: OrganizerLoginPayload): Promise<User> => {
+      setLoading(true);
+      try {
+        const session = await authService.organizerLogin(payload);
+        setSession(session.token, session.user);
+        return session.user;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [setSession]
+  );
+
+  const organizerRegister = useCallback(
+    async (payload: OrganizerRegisterPayload): Promise<User> => {
+      setLoading(true);
+      try {
+        const session = await authService.organizerRegister(payload);
         setSession(session.token, session.user);
         return session.user;
       } finally {
@@ -80,7 +137,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const quickDemoLogin = useCallback(
-    async (role: 'student' | 'organizer'): Promise<User> => {
+    async (role: 'student' | 'organizer'): Promise<User | null> => {
+      if (!USE_MOCK) {
+        // Never forge fake JWTs against the live API; sign out so user authenticates properly.
+        logout();
+        return null;
+      }
       setLoading(true);
       try {
         const store = await loadMockStore();
@@ -94,7 +156,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoading(false);
       }
     },
-    [setSession]
+    [setSession, logout]
   );
 
   return (
@@ -105,8 +167,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: Boolean(token && user),
         loading,
         setSession,
-        login: authenticate,
-        register: authenticate,
+        studentLogin,
+        studentRegister,
+        organizerLogin,
+        organizerRegister,
         logout,
         hasRole: (role) => {
           if (!user) return false;

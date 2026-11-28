@@ -159,18 +159,11 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
 
   const handleSaveParsedEvent = async () => {
     if (!parsedResult) return;
-    const res = await api.createEvent({
-      name: parsedResult.eventName,
-      date: parsedResult.eventDate,
-      venue: parsedResult.venue,
-      requiredDocs: parsedResult.requiredDocs,
-    });
-    if (res.success && res.data) {
-      toast.success(`Added "${res.data.name}" to your events`);
-      onParsedEventCreated(res.data.id);
-      setParsedResult(null);
-      onCallLetterModeChange(false);
-    }
+    // Students cannot create server events (POST /api/events requires verifier/admin);
+    // display the parsed checklist confirmation locally without triggering a 403.
+    toast.success(`Parsed checklist for "${parsedResult.eventName}"`);
+    setParsedResult(null);
+    onCallLetterModeChange(false);
   };
 
   const activeStepIndex =

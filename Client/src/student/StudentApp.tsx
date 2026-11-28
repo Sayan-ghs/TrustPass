@@ -160,11 +160,11 @@ export const StudentApp: React.FC = () => {
   };
 
   const handleSwitchToOrganizer = async () => {
-    await quickDemoLogin('organizer');
-    navigate('/organizer');
+    const switched = await quickDemoLogin('organizer');
+    navigate(switched ? '/organizer' : '/organizer/signin');
   };
 
-  const firstName = user?.name?.split(' ')[0] || 'Aarav';
+  const firstName = user?.name?.trim()?.split(' ')[0] || 'Student';
   const score = readiness?.scorePercent ?? 0;
   const activePassCount = passes.filter((p) => p.status === 'active').length;
   const ringCircumference = 2 * Math.PI * 11;

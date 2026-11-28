@@ -2,68 +2,61 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
-import { AuthSplitShell, OtpInputBoxes } from '../components/AuthSplitShell';
-import { authService } from '../services/authService';
+import { AuthSplitShell } from '../components/AuthSplitShell';
 import { useAuth } from '../context/AuthContext';
 
 /**
  * Register Page (/register):
- * Segmented control Student | Event organizer, fields: name, phone, email, role -> 6-box OTP.
+ * Segmented control Student | Event organizer, fields: name, email, password, (inviteCode for organizer), optional phone.
  */
 export const Register: React.FC = () => {
   const [searchParams] = useSearchParams();
   const initialRole = searchParams.get('role') === 'organizer' ? 'organizer' : 'student';
 
   const [role, setRole] = useState<'student' | 'organizer'>(initialRole);
-  const [name, setName] = useState(
-    initialRole === 'organizer' ? 'Meera Krishnan' : 'Aarav Sharma'
-  );
-  const [email, setEmail] = useState(
-    initialRole === 'organizer' ? 'placement.desk@nit.edu.in' : 'aarav.sharma@nit.edu.in'
-  );
-  const [phone, setPhone] = useState('+91 98765 43210');
-  const [step, setStep] = useState<1 | 2>(1);
-  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const { register } = useAuth();
+  const { studentRegister, organizerRegister } = useAuth();
   const navigate = useNavigate();
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) {
       toast.error('Please fill in your name and email');
       return;
     }
-    setSubmitting(true);
-    try {
-      await authService.requestOtp(phone);
-      setStep(2);
-      toast.success('OTP dispatched — demo code is 123456');
-    } catch {
-      // The shared API client reports request errors through its toast interceptor.
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const otp = otpDigits.join('');
-    if (otp.length < 6) {
-      toast.error('Enter all 6 OTP digits');
+    if (password.length < 8) {
+      toast.error('Password must be at least 8 characters');
       return;
     }
+    if (role === 'organizer' && !inviteCode.trim()) {
+      toast.error('Organizer invite code is required');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const user = await register({
-        phone,
-        otp,
-        role,
-        name,
-        email,
-      });
-      toast.success('Account verified — vault ready');
+      const user =
+        role === 'student'
+          ? await studentRegister({
+              name: name.trim(),
+              email: email.trim(),
+              password,
+              phone: phone.trim() || undefined,
+            })
+          : await organizerRegister({
+              name: name.trim(),
+              email: email.trim(),
+              password,
+              inviteCode: inviteCode.trim(),
+              phone: phone.trim() || undefined,
+            });
+      toast.success(`Account created — welcome, ${user.name}`);
       navigate(user.role === 'candidate' ? '/student' : '/organizer');
     } catch {
       // The shared API client reports request errors through its toast interceptor.
@@ -117,112 +110,115 @@ export const Register: React.FC = () => {
           </button>
         </div>
 
-        {step === 1 ? (
-          <form onSubmit={handleRequestOtp} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="reg-name"
+              className="block font-mono text-[11px] uppercase tracking-wider text-mute mb-1.5"
+            >
+              Full Name
+            </label>
+            <input
+              id="reg-name"
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={role === 'organizer' ? 'Meera Krishnan' : 'Your full name'}
+              className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white placeholder:text-white/30 focus:border-mint focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="reg-email"
+              className="block font-mono text-[11px] uppercase tracking-wider text-mute mb-1.5"
+            >
+              Email Address
+            </label>
+            <input
+              id="reg-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={role === 'organizer' ? 'desk@organization.edu' : 'you@university.edu'}
+              className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white placeholder:text-white/30 focus:border-mint focus:outline-none"
+            />
+          </div>
+
+          {role === 'organizer' && (
             <div>
               <label
-                htmlFor="reg-name"
+                htmlFor="reg-invite"
                 className="block font-mono text-[11px] uppercase tracking-wider text-mute mb-1.5"
               >
-                Full Name
+                Organizer Invite Code
               </label>
               <input
-                id="reg-name"
+                id="reg-invite"
                 type="text"
                 required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white focus:border-mint focus:outline-none"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                placeholder="Enter invite code"
+                className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white placeholder:text-white/30 focus:border-amber focus:outline-none"
               />
             </div>
+          )}
 
-            <div>
-              <label
-                htmlFor="reg-email"
-                className="block font-mono text-[11px] uppercase tracking-wider text-mute mb-1.5"
-              >
-                Email Address
-              </label>
-              <input
-                id="reg-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white focus:border-mint focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="reg-phone"
-                className="block font-mono text-[11px] uppercase tracking-wider text-mute mb-1.5"
-              >
-                Mobile Number
-              </label>
-              <input
-                id="reg-phone"
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white focus:border-mint focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full h-12 rounded-full bg-white text-ink text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-mint transition-colors disabled:opacity-50 cursor-pointer"
+          <div>
+            <label
+              htmlFor="reg-phone"
+              className="block font-mono text-[11px] uppercase tracking-wider text-mute mb-1.5"
             >
-              <span>{submitting ? 'Sending OTP…' : 'Continue with OTP'}</span>
-              <ArrowRight size={16} weight="bold" />
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerify} className="space-y-5">
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-mute">
-                  Verify {phone}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOtpDigits(['1', '2', '3', '4', '5', '6'])}
-                  className="font-mono text-[11px] text-mint hover:underline cursor-pointer"
-                >
-                  Fill 123456
-                </button>
-              </div>
-              <OtpInputBoxes value={otpDigits} onChange={setOtpDigits} />
-              <p className="text-xs text-mute mt-2">
-                Demo code <span className="font-mono text-white">123456</span>
-              </p>
-            </div>
+              Mobile Number (Optional)
+            </label>
+            <input
+              id="reg-phone"
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white placeholder:text-white/30 focus:border-mint focus:outline-none"
+            />
+          </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full h-12 rounded-full bg-mint text-ink text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-mint/90 transition-colors disabled:opacity-50 cursor-pointer"
+          <div>
+            <label
+              htmlFor="reg-password"
+              className="block font-mono text-[11px] uppercase tracking-wider text-mute mb-1.5"
             >
-              <span>{submitting ? 'Creating Account…' : 'Verify & Open Workspace'}</span>
-              <ArrowRight size={16} weight="bold" />
-            </button>
+              Password (min 8 chars)
+            </label>
+            <input
+              id="reg-password"
+              type="password"
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Create a strong password"
+              className="w-full h-11 px-4 rounded-[12px] bg-white/[0.05] border border-white/15 text-sm text-white placeholder:text-white/30 focus:border-mint focus:outline-none"
+            />
+          </div>
 
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="w-full text-xs text-mute hover:text-white cursor-pointer"
-            >
-              Edit registration details
-            </button>
-          </form>
-        )}
+          <button
+            type="submit"
+            disabled={submitting}
+            className={`w-full h-12 rounded-full text-ink text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer ${
+              role === 'organizer' ? 'bg-amber hover:bg-amber/90' : 'bg-mint hover:bg-mint/90'
+            }`}
+          >
+            <span>{submitting ? 'Creating Account…' : 'Create Account'}</span>
+            <ArrowRight size={16} weight="bold" />
+          </button>
+        </form>
 
         <p className="text-sm text-mute text-center pt-2">
           Already registered?{' '}
           <Link
-            to="/signin"
+            to={`/signin?role=${role}`}
             className="text-white font-medium hover:text-mint underline underline-offset-4"
           >
             Sign in

@@ -71,19 +71,33 @@ export async function createPass(req, res) {
     return sendError(res, 'Cannot create a pass for a closed event', 409);
   }
 
-  const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
-  const pass = await Pass.create({
-    userId: req.user._id,
-    eventId,
-    merkleRoot,
-    proofs,
-    docCiphertexts,
-    wrappedPassKey,
-    salt,
-    publicKey,
-    signature,
-    expiresAt
-  });
+  // FIX: Generate a 6-digit human-readable shortCode for QR display and scanner lookup.
+  // Retry once on the rare collision (unique index).
+  let shortCode;
+  let pass;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    shortCode = String(100000 + Math.floor(Math.random() * 900000));
+    try {
+      const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+      pass = await Pass.create({
+        userId: req.user._id,
+        eventId,
+        merkleRoot,
+        proofs,
+        docCiphertexts,
+        wrappedPassKey,
+        salt,
+        publicKey,
+        signature,
+        shortCode,
+        expiresAt
+      });
+      break;
+    } catch (err) {
+      if (err.code !== 11000 || attempt === 4) throw err;
+      // duplicate shortCode — retry with a new one
+    }
+  }
 
   await writeAuditLog({
     req,
@@ -92,7 +106,7 @@ export async function createPass(req, res) {
     eventId: pass.eventId
   });
 
-  return sendSuccess(res, { passId: pass.id }, 201);
+  return sendSuccess(res, { passId: pass.id, shortCode: pass.shortCode }, 201);
 }
 
 export async function revokePass(req, res) {
@@ -124,7 +138,7 @@ export async function revokePass(req, res) {
 
 export async function listMyPasses(req, res) {
   const passes = await Pass.find({ userId: req.user._id })
-    .select('eventId merkleRoot expiresAt revoked status createdAt')
+    .select('eventId shortCode merkleRoot expiresAt revoked status createdAt')
     .populate({ path: 'eventId', select: 'name date' })
     .sort({ createdAt: -1 })
     .lean();
@@ -132,6 +146,7 @@ export async function listMyPasses(req, res) {
   return sendSuccess(res, {
     passes: passes.map((pass) => ({
       id: pass._id,
+      shortCode: pass.shortCode,
       event: pass.eventId,
       merkleRoot: pass.merkleRoot,
       expiresAt: pass.expiresAt,

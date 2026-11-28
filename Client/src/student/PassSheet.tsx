@@ -202,9 +202,13 @@ export const PassSheet: React.FC<PassSheetProps> = ({
   };
 
   const handleVerifyInOrganizer = async (pass: PassArtifact) => {
-    await quickDemoLogin('organizer');
+    const switched = await quickDemoLogin('organizer');
     onClose();
-    navigate(`/organizer?tab=scan&code=${pass.shortCode}&pin=${pass.demoPinHint || ''}`);
+    navigate(
+      switched
+        ? `/organizer?tab=scan&code=${pass.shortCode}&pin=${pass.demoPinHint || ''}`
+        : '/organizer/signin'
+    );
   };
 
   return (

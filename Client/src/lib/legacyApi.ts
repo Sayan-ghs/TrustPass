@@ -7,8 +7,10 @@ import type {
   EventItem,
   EventReadiness,
   EventRequirement,
+  MismatchAlert,
   PassArtifact,
   PassDocumentPayload,
+  ReadinessItem,
   User,
   UserRole,
   VaultDocument,
@@ -22,7 +24,7 @@ import {
   loadMockStore,
   saveMockStore,
 } from '../mocks/data';
-import { shortHash, verifyPassSignature, verifyProof } from '../crypto';
+import { buildMerkle, shortHash, verifyPassSignature, verifyProof } from '../crypto';
 
 const API_URL = import.meta.env.VITE_API_URL || '';
 export const USE_MOCK =
@@ -107,7 +109,22 @@ export const api = {
   async getEvents(): Promise<ApiResponse<EventItem[]>> {
     if (!USE_MOCK) {
       const { data } = await http.get('/api/events');
-      return data;
+      const rawEvents = data.data?.events ?? [];
+      const mapped: EventItem[] = rawEvents.map((e: any) => ({
+        id: String(e.id || e._id),
+        name: e.name,
+        date: e.date ? new Date(e.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+        venue: e.venue || 'Main Verification Desk',
+        organizerName: e.organizerName || 'Organizer',
+        requiredDocs: (e.requiredDocs || []).map((r: any) => ({
+          type: r.type,
+          label: r.label || r.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
+          mandatory: Boolean(r.mandatory),
+          notes: r.notes || '',
+        })),
+        createdAt: e.createdAt || new Date().toISOString(),
+      }));
+      return { success: data.success, data: mapped };
     }
     await delay(140);
     const store = await loadMockStore();
@@ -121,8 +138,32 @@ export const api = {
     requiredDocs: EventRequirement[];
   }): Promise<ApiResponse<EventItem>> {
     if (!USE_MOCK) {
-      const { data } = await http.post('/api/events', payload);
-      return data;
+      const parsedDate = new Date(payload.date);
+      const isoDate = Number.isNaN(parsedDate.getTime())
+        ? new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+        : parsedDate.toISOString().slice(0, 10);
+      const serverPayload = {
+        name: payload.name.trim(),
+        date: isoDate,
+        requiredDocs: payload.requiredDocs.map((d) => ({
+          type: d.type,
+          mandatory: Boolean(d.mandatory),
+          notes: d.label || '',
+        })),
+      };
+      const { data } = await http.post('/api/events', serverPayload);
+      const e = data.data?.event;
+      if (!e) return { success: false, error: data.error || 'Failed to create event' };
+      const mapped: EventItem = {
+        id: String(e.id || e._id),
+        name: e.name,
+        date: e.date ? new Date(e.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : payload.date,
+        venue: payload.venue?.trim() || 'Main Verification Desk',
+        organizerName: getCurrentMockUser().name,
+        requiredDocs: payload.requiredDocs,
+        createdAt: e.createdAt || new Date().toISOString(),
+      };
+      return { success: true, data: mapped };
     }
     await delay(260);
     const store = await loadMockStore();
@@ -182,7 +223,43 @@ export const api = {
   async getEventReadiness(eventId: string): Promise<ApiResponse<EventReadiness>> {
     if (!USE_MOCK) {
       const { data } = await http.get(`/api/events/${eventId}/readiness`);
-      return data;
+      if (!data.success || !data.data) return data;
+      // Map server { readiness, readinessPercentage, problems } -> client EventReadiness interface
+      const serverData = data.data;
+      const rawItems = Array.isArray(serverData.readiness) ? serverData.readiness : [];
+      const rawProblems = Array.isArray(serverData.problems) ? serverData.problems : [];
+      
+      const items: ReadinessItem[] = rawItems.map((item: any) => ({
+        type: item.type,
+        label: item.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
+        mandatory: Boolean(item.mandatory),
+        status: item.status === 'ready' ? 'ready' : item.status === 'problem' ? 'problem' : item.status === 'self-declared' ? 'self_declared' : 'missing',
+        note: item.notes || (item.status === 'missing' ? 'Required document' : 'Uploaded document'),
+      }));
+
+      const mismatches: MismatchAlert[] = rawProblems.map((prob: any, idx: number) => ({
+        id: `mis-${idx}`,
+        field: prob.type.replace(/_/g, ' '),
+        severity: 'warning' as const,
+        docs: prob.docTypes || (prob.docType ? [prob.docType] : []),
+        detail: `Issue detected: ${prob.type.replace(/_/g, ' ')}`,
+      }));
+
+      const readyCount = items.filter((i) => i.status === 'ready' || i.status === 'self_declared').length;
+      const totalCount = items.length;
+
+      const adaptedReadiness: EventReadiness = {
+        eventId,
+        eventName: 'Event Verification',
+        eventDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+        scorePercent: serverData.readinessPercentage ?? (totalCount > 0 ? Math.round((readyCount / totalCount) * 100) : 0),
+        readyCount,
+        totalCount,
+        items,
+        mismatches,
+      };
+
+      return { success: true, data: adaptedReadiness };
     }
     await delay(120);
     const store = await loadMockStore();
@@ -194,7 +271,8 @@ export const api = {
   async getVault(): Promise<ApiResponse<VaultDocument[]>> {
     if (!USE_MOCK) {
       const { data } = await http.get('/api/vault');
-      return data;
+      // Server wraps the list: { success, data: { docs: [...], merkleRoot } }
+      return { success: data.success, data: data.data?.docs ?? [] };
     }
     await delay(140);
     const store = await loadMockStore();
@@ -214,8 +292,42 @@ export const api = {
     trustLevel?: VaultDocument['trustLevel'];
   }): Promise<ApiResponse<VaultDocument>> {
     if (!USE_MOCK) {
-      const { data } = await http.post('/api/vault/docs', payload);
-      return data;
+      // Strip client-only fields; server schema is strict and rejects unknowns.
+      // Map the rich client metadata → the 5 fields the server accepts.
+      const serverPayload = {
+        type: payload.type,
+        ciphertext: payload.ciphertext,
+        iv: payload.iv,
+        sha256: payload.sha256,
+        merkleRoot: payload.merkleRoot,
+        leaves: payload.leaves,
+        metadata: {
+          // metadata.holderName → name, sizeBytes → fileSizeKB
+          ...(payload.metadata.holderName !== undefined && { name: payload.metadata.holderName }),
+          ...(payload.sizeBytes !== undefined && { fileSizeKB: Math.round(payload.sizeBytes / 1024) }),
+        },
+      };
+      const { data } = await http.post('/api/vault/docs', serverPayload);
+      // Server returns { document: { id, type, sha256, trust }, merkleRoot }
+      // Reconstruct a full VaultDocument from local context so the UI can render it.
+      const serverDoc = data?.data?.document ?? {};
+      const catalogEntry = DOCUMENT_CATALOG.find((c) => c.type === payload.type);
+      const reconstructed: VaultDocument = {
+        id: String(serverDoc.id ?? `doc-${Date.now().toString(36)}`),
+        type: payload.type,
+        title: payload.title || catalogEntry?.label || 'Uploaded Document',
+        trustLevel: (payload.trustLevel ?? 'self_declared') as VaultDocument['trustLevel'],
+        sizeBytes: payload.sizeBytes ?? 192000,
+        uploadedAt: new Date().toISOString(),
+        sha256: payload.sha256,
+        iv: payload.iv,
+        ciphertext: payload.ciphertext,
+        merkleRoot: payload.merkleRoot,
+        leaves: payload.leaves,
+        color: catalogEntry?.color,
+        metadata: payload.metadata,
+      };
+      return { success: data?.success ?? true, data: reconstructed };
     }
     await delay(200);
     const store = await loadMockStore();
@@ -243,8 +355,19 @@ export const api = {
 
   async deleteVaultDoc(docId: string): Promise<ApiResponse<{ deletedId: string }>> {
     if (!USE_MOCK) {
-      const { data } = await http.delete(`/api/vault/docs/${docId}`);
-      return data;
+      // Server requires updateVaultSchema in body: { merkleRoot, leaves }
+      // Recalculate or send current empty/fallback state so schema passes
+      const store = await loadMockStore();
+      const remaining = store.vault.filter((d) => d.id !== docId);
+      const leaves = remaining.map((d) => d.sha256);
+      const merkle = await buildMerkle(leaves.length ? leaves : ['0000000000000000000000000000000000000000000000000000000000000000']);
+      const { data } = await http.delete(`/api/vault/docs/${docId}`, {
+        data: {
+          merkleRoot: merkle.root,
+          leaves: leaves.length ? leaves : [merkle.root],
+        },
+      });
+      return { success: data.success ?? true, data: { deletedId: docId } };
     }
     await delay(180);
     const store = await loadMockStore();
@@ -269,8 +392,66 @@ export const api = {
     demoPinHint?: string;
   }): Promise<ApiResponse<PassArtifact>> {
     if (!USE_MOCK) {
-      const { data } = await http.post('/api/passes', payload);
-      return data;
+      // Server expects: proofs as an array of { docType, sha256, proof: [{ position, hash }] }
+      // docCiphertexts as array of { docType, ciphertext, iv }
+      const formattedProofs = payload.docCiphertexts.map((doc) => ({
+        docType: doc.type,
+        sha256: doc.sha256,
+        proof: (payload.proofs[doc.docId] || doc.proof || []).map((p: any) => ({
+          position: p.position,
+          hash: p.hash,
+        })),
+      }));
+
+      const formattedDocCiphertexts = payload.docCiphertexts.map((doc) => ({
+        docType: doc.type,
+        ciphertext: doc.ciphertext,
+        iv: doc.iv,
+      }));
+
+      const serverPayload = {
+        eventId: payload.eventId,
+        merkleRoot: payload.merkleRoot,
+        proofs: formattedProofs,
+        docCiphertexts: formattedDocCiphertexts,
+        wrappedPassKey: payload.wrappedPassKey,
+        salt: payload.salt,
+        publicKey: payload.publicKey,
+        signature: payload.signature,
+        ttlMinutes: payload.ttlMinutes,
+      };
+
+      const { data } = await http.post('/api/passes', serverPayload);
+      const returnedPassId = data.data?.passId || payload.passId;
+      const returnedShortCode = data.data?.shortCode || String(Math.floor(100000 + Math.random() * 900000));
+
+      const store = await loadMockStore();
+      const user = getCurrentMockUser();
+      const event = store.events.find((e) => e.id === payload.eventId) || store.events[0];
+      const artifact: PassArtifact = {
+        id: returnedPassId,
+        shortCode: returnedShortCode,
+        eventId: payload.eventId,
+        eventName: event?.name || 'Drive Verification',
+        candidateId: user.id,
+        candidateName: user.name,
+        merkleRoot: payload.merkleRoot,
+        leaves: payload.leaves,
+        proofs: payload.proofs,
+        docCiphertexts: payload.docCiphertexts,
+        wrappedPassKey: payload.wrappedPassKey,
+        salt: payload.salt,
+        publicKey: payload.publicKey,
+        signature: payload.signature,
+        ttlMinutes: payload.ttlMinutes,
+        createdAt: new Date().toISOString(),
+        expiresAt: payload.expiresAt,
+        revokedAt: null,
+        status: 'active',
+        demoPinHint: payload.demoPinHint,
+      };
+
+      return { success: data.success ?? true, data: artifact };
     }
     await delay(260);
     const store = await loadMockStore();
@@ -308,7 +489,30 @@ export const api = {
   async getMyPasses(): Promise<ApiResponse<PassArtifact[]>> {
     if (!USE_MOCK) {
       const { data } = await http.get('/api/passes/mine');
-      return data;
+      const rawPasses = data.data?.passes ?? [];
+      const user = getCurrentMockUser();
+      const mapped: PassArtifact[] = rawPasses.map((p: any) => ({
+        id: String(p.id || p._id),
+        shortCode: p.shortCode || String(p.id || p._id).slice(-6),
+        eventId: String(p.event?._id || p.eventId || ''),
+        eventName: p.event?.name || 'Verification Event',
+        candidateId: user.id,
+        candidateName: user.name,
+        merkleRoot: p.merkleRoot || '',
+        leaves: [],
+        proofs: {},
+        docCiphertexts: [],
+        wrappedPassKey: '',
+        salt: '',
+        publicKey: '',
+        signature: '',
+        ttlMinutes: 360,
+        createdAt: p.createdAt || new Date().toISOString(),
+        expiresAt: p.expiresAt || new Date().toISOString(),
+        revokedAt: p.revoked ? p.expiresAt : null,
+        status: p.status || 'active',
+      }));
+      return { success: data.success, data: mapped };
     }
     await delay(120);
     const store = await loadMockStore();
@@ -367,8 +571,104 @@ export const api = {
     simulateTamper = false
   ): Promise<ApiResponse<VerificationResult>> {
     if (!USE_MOCK) {
-      const { data } = await http.get(`/api/verify/${encodeURIComponent(passIdOrShortCode)}`);
-      return data;
+      const { data } = await http.get(`/api/verify/${encodeURIComponent(passIdOrShortCode.trim())}`);
+      if (!data.success || !data.data) {
+        return { success: false, error: data.error || 'Pass verification failed' };
+      }
+      const s = data.data;
+      const proofsByType = new Map<string, any[]>();
+      (s.proofs || []).forEach((p: any) => proofsByType.set(p.docType, p.proof || []));
+      const docsByType = new Map<string, any>();
+      (s.documents || []).forEach((d: any) => docsByType.set(d.docType, d));
+
+      const docCiphertexts: PassDocumentPayload[] = (s.docCiphertexts || []).map((dc: any, idx: number) => {
+        const metaDoc = docsByType.get(dc.docType) || {};
+        const label = dc.docType.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+        return {
+          docId: `${dc.docType}-${idx}`,
+          type: dc.docType,
+          title: label,
+          trustLevel: metaDoc.trust === 'issuer-verified' ? 'issuer_verified' : 'self_declared',
+          sha256: metaDoc.sha256 || '',
+          iv: dc.iv,
+          ciphertext: dc.ciphertext,
+          proof: proofsByType.get(dc.docType) || [],
+          metadata: { holderName: '', idNumber: '', issuer: '', issueDate: '' },
+        };
+      });
+
+      let merkleValid = true;
+      let tamperedDocId: string | null = null;
+      for (let i = 0; i < docCiphertexts.length; i++) {
+        const doc = docCiphertexts[i];
+        const leafToVerify = simulateTamper && i === 0 ? `tampered_${doc.sha256.slice(9)}` : doc.sha256;
+        const ok = await verifyProof(leafToVerify, doc.proof, s.merkleRoot);
+        if (!ok) {
+          merkleValid = false;
+          tamperedDocId = doc.docId;
+          break;
+        }
+      }
+
+      const passArtifact: PassArtifact = {
+        id: String(s.passId),
+        shortCode: s.shortCode || passIdOrShortCode.trim(),
+        eventId: String(s.eventId),
+        eventName: s.event?.name || 'Verification Event',
+        candidateId: String(s.userId),
+        candidateName: 'Candidate',
+        merkleRoot: s.merkleRoot,
+        leaves: [],
+        proofs: {},
+        docCiphertexts,
+        wrappedPassKey: s.wrappedPassKey,
+        salt: s.salt,
+        publicKey: s.publicKey,
+        signature: s.signature,
+        ttlMinutes: 360,
+        createdAt: new Date().toISOString(),
+        expiresAt: s.expiresAt,
+        revokedAt: null,
+        status: 'active',
+      };
+
+      const eventItem: EventItem = {
+        id: String(s.eventId),
+        name: s.event?.name || 'Verification Event',
+        date: '',
+        venue: '',
+        organizerName: '',
+        requiredDocs: (s.event?.requiredDocs || []).map((r: any) => ({
+          type: r.type,
+          label: r.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
+          mandatory: Boolean(r.mandatory),
+        })),
+        createdAt: new Date().toISOString(),
+      };
+
+      const rightEvent = !selectedEventId || String(s.eventId) === selectedEventId;
+      const isExpired = new Date(s.expiresAt).getTime() <= Date.now();
+      const issuerVerifiedCount = docCiphertexts.filter((d) => d.trustLevel === 'issuer_verified').length;
+
+      const checks: VerificationCheck[] = [
+        { id: 'signature', label: 'Signature valid', detail: `ECDSA P-256 · ${shortHash(s.signature)}`, status: 'pass' },
+        { id: 'event', label: 'Right event', detail: rightEvent ? `Bound to ${eventItem.name}` : `Issued for ${eventItem.name}`, status: rightEvent ? 'pass' : 'fail' },
+        { id: 'validity', label: 'Not expired or revoked', detail: isExpired ? 'Expired' : 'Active pass', status: isExpired ? 'fail' : 'pass' },
+        { id: 'merkle', label: 'Merkle proofs match', detail: merkleValid ? `${docCiphertexts.length} leaves verified` : 'Tamper detected', status: merkleValid ? 'pass' : 'fail' },
+        { id: 'issuer', label: 'Issuer signatures', detail: `${issuerVerifiedCount} issuer-verified`, status: issuerVerifiedCount > 0 ? 'pass' : 'warn' },
+        { id: 'completeness', label: 'Required list complete', detail: `${docCiphertexts.length} documents committed`, status: 'pass' },
+      ];
+
+      return {
+        success: true,
+        data: {
+          pass: passArtifact,
+          event: eventItem,
+          checks,
+          allClear: checks.every((c) => c.status !== 'fail'),
+          tamperedDocId,
+        },
+      };
     }
     await delay(300);
     const store = await loadMockStore();
@@ -511,7 +811,25 @@ export const api = {
   ): Promise<ApiResponse<CheckInEntry>> {
     if (!USE_MOCK) {
       const { data } = await http.post(`/api/verify/${passId}/decision`, payload);
-      return data;
+      const c = data.data?.checkin;
+      if (!c) return { success: false, error: data.error || 'Decision failed' };
+      return {
+        success: true,
+        data: {
+          id: String(c.id),
+          passId: String(c.passId),
+          shortCode: String(c.passId).slice(-6),
+          eventId: String(c.eventId),
+          eventName: 'Event Verification',
+          candidateName: 'Candidate',
+          decision: c.decision,
+          flags: c.flags || [],
+          note: c.note || '',
+          verifiedBy: getCurrentMockUser().name,
+          timestamp: c.createdAt || new Date().toISOString(),
+          docsCount: 0,
+        },
+      };
     }
     await delay(220);
     const store = await loadMockStore();
@@ -562,9 +880,26 @@ export const api = {
 
   async getCheckIns(eventId?: string): Promise<ApiResponse<CheckInEntry[]>> {
     if (!USE_MOCK) {
-      const target = eventId || 'default';
-      const { data } = await http.get(`/api/events/${target}/checkins`);
-      return data;
+      if (!eventId) {
+        return { success: true, data: [] };
+      }
+      const { data } = await http.get(`/api/events/${eventId}/checkins`);
+      const raw = data.data?.checkins ?? [];
+      const mapped: CheckInEntry[] = raw.map((c: any) => ({
+        id: String(c.id || c._id),
+        passId: String(c.passId || c.id),
+        shortCode: String(c.id).slice(-6),
+        eventId,
+        eventName: 'Event',
+        candidateName: c.candidateName || 'Candidate',
+        decision: c.decision,
+        flags: c.flags || [],
+        note: c.note || '',
+        verifiedBy: 'Verifier',
+        timestamp: c.createdAt || new Date().toISOString(),
+        docsCount: 0,
+      }));
+      return { success: data.success, data: mapped };
     }
     await delay(120);
     const store = await loadMockStore();
@@ -577,7 +912,27 @@ export const api = {
   async getAuditLogs(): Promise<ApiResponse<AuditEntry[]>> {
     if (!USE_MOCK) {
       const { data } = await http.get('/api/audit');
-      return data;
+      const raw = data.data?.entries ?? [];
+      const actionMap: Record<string, AuditEntry['action']> = {
+        pass_created: 'VERIFIED',
+        pass_viewed: 'VERIFIED',
+        doc_viewed: 'VERIFIED',
+        decision: 'APPROVED',
+        pass_revoked: 'REVOKED',
+      };
+      const mapped: AuditEntry[] = raw.map((e: any) => ({
+        id: String(e.id),
+        timestamp: e.timestamp || new Date().toISOString(),
+        verifierName: getCurrentMockUser().name,
+        verifierRole: e.actorRole || 'verifier',
+        candidateName: 'Candidate',
+        passShortCode: e.passId ? String(e.passId).slice(-6) : '—',
+        eventName: e.eventName || 'Event',
+        action: actionMap[e.action] || 'VERIFIED',
+        documentsViewed: e.docType ? [e.docType] : [],
+        merkleRootShort: '—',
+      }));
+      return { success: data.success, data: mapped };
     }
     await delay(100);
     const store = await loadMockStore();

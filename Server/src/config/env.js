@@ -15,7 +15,9 @@ const envSchema = z.object({
   ISSUER_PRIVATE_KEY_PEM: z.string().optional().default(''),
   ISSUER_PUBLIC_KEY_PEM: z.string().optional().default(''),
   MOCK_OTP: z.string().min(1).default('123456'),
-  DEMO_MODE: z.enum(['true', 'false']).default('false')
+  DEMO_MODE: z.enum(['true', 'false']).default('false'),
+  // FIX: Organizer self-registration requires this invite code to prevent public sign-up.
+  ORGANIZER_INVITE_CODE: z.string().min(1).default('TRUSTPASS_ORGANIZER_2025')
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

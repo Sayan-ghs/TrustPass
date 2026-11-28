@@ -14,7 +14,7 @@ import {
   Eye,
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
-import { api } from '../lib/api';
+import { api, USE_MOCK } from '../lib/api';
 import { decryptToText, shortHash, unwrapKey } from '../crypto';
 import type {
   CheckInEntry,
@@ -78,6 +78,7 @@ export const Scan: React.FC<ScanProps> = ({
   }, [events, selectedEventId]);
 
   const refreshAvailablePasses = async () => {
+    if (!USE_MOCK) return;
     const res = await api.getMyPasses();
     if (res.success && res.data) {
       setAvailablePasses(res.data);

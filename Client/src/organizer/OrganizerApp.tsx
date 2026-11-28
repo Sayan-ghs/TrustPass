@@ -49,14 +49,17 @@ export const OrganizerApp: React.FC = () => {
   const navigate = useNavigate();
 
   const loadData = useCallback(async () => {
-    const [evRes, chkRes, audRes] = await Promise.all([
+    const [evRes, audRes] = await Promise.all([
       api.getEvents(),
-      api.getCheckIns(),
       api.getAuditLogs(),
     ]);
-    if (evRes.success && evRes.data) setEvents(evRes.data);
-    if (chkRes.success && chkRes.data) setCheckins(chkRes.data);
+    const evList = evRes.success && evRes.data ? evRes.data : [];
+    setEvents(evList);
     if (audRes.success && audRes.data) setAudit(audRes.data);
+    if (evList[0]?.id) {
+      const chkRes = await api.getCheckIns(evList[0].id);
+      if (chkRes.success && chkRes.data) setCheckins(chkRes.data);
+    }
   }, []);
 
   useEffect(() => {
@@ -91,8 +94,8 @@ export const OrganizerApp: React.FC = () => {
   };
 
   const handleSwitchToStudent = async () => {
-    await quickDemoLogin('student');
-    navigate('/student');
+    const switched = await quickDemoLogin('student');
+    navigate(switched ? '/student' : '/student/signin');
   };
 
   return (

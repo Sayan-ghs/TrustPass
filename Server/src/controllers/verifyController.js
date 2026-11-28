@@ -8,17 +8,24 @@ import { canAccessEvent } from '../services/eventAccess.js';
 import { emitTo } from '../services/socket.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
 
-const objectIdSchema = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid pass ID');
+// FIX: Accept either a 24-char Mongo ObjectId or a 6-digit human-readable shortCode.
+const passLookupSchema = z.string().regex(
+  /^(?:[a-fA-F0-9]{24}|\d{6})$/,
+  'Invalid pass ID or short code'
+);
 
-export const verifyPassIdSchema = z.object({ passId: objectIdSchema });
+export const verifyPassIdSchema = z.object({ passId: passLookupSchema });
 export const decisionSchema = z.object({
   decision: z.enum(['approved', 'flagged', 'rejected']),
   flags: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
   note: z.string().trim().max(2000).default('')
 }).strict();
 
-async function findAvailablePass(passId) {
-  const pass = await Pass.findById(passId);
+async function findAvailablePass(passIdOrCode) {
+  const isObjectId = /^[a-fA-F0-9]{24}$/.test(passIdOrCode);
+  const pass = isObjectId
+    ? await Pass.findById(passIdOrCode)
+    : await Pass.findOne({ shortCode: passIdOrCode });
   if (!pass) {
     return { notFound: true };
   }
@@ -87,6 +94,7 @@ export async function getPassForVerification(req, res) {
 
   return sendSuccess(res, {
     passId: pass.id,
+    shortCode: pass.shortCode,
     userId: pass.userId,
     eventId: pass.eventId,
     merkleRoot: pass.merkleRoot,
