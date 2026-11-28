@@ -17,17 +17,25 @@ import { initializeSocket } from './services/socket.js';
 import { sendError, sendSuccess } from './utils/apiResponse.js';
 
 const app = express();
+app.set('trust proxy', 1); // FIX: Render sits behind a proxy; needed for correct client IPs and rate limits
 const httpServer = http.createServer(app);
 
-const allowedOrigins = env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean);
-// FIX: Explicitly allow the frontend's bearer-token and JSON request headers.
+const allowed = (process.env.CLIENT_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
 const corsOptions = {
-  origin: allowedOrigins,
+  origin(origin, cb) {
+    // allow tools like curl/Postman (no origin) and the listed frontends
+    if (!origin || allowed.includes(origin)) return cb(null, true);
+    cb(null, false); // FIX: reject quietly instead of throwing, so it doesn't become a 500
+  },
   credentials: true,
-  allowedHeaders: ['Authorization', 'Content-Type']
 };
-app.use(helmet());
+
 app.use(cors(corsOptions));
+app.use(helmet());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
@@ -61,6 +69,7 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 const io = initializeSocket(httpServer, corsOptions);
+// const io = new Server(server, { cors: { origin: allowed, credentials: true } });
 app.set('io', io);
 
 async function startServer() {

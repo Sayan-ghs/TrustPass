@@ -17,6 +17,7 @@ function acknowledge(callback, result) {
 
 export function initializeSocket(httpServer, corsOptions) {
   io = new Server(httpServer, { cors: corsOptions });
+  // const io = new Server(httpServer, { cors: { origin: allowed, credentials: true } });
 
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
