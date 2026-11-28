@@ -11,7 +11,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 
 const router = Router();
 
-router.get('/public-key', getPublicKey);
+// FIX: Apply the demo-mode gate consistently to both issuer endpoints.
+router.get('/public-key', demoIssuerOnly, getPublicKey);
 router.post(
   '/sign',
   demoIssuerOnly,

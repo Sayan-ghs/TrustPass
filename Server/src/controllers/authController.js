@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import User from '../models/User.js';
 import { env } from '../config/env.js';
-import { sendSuccess } from '../utils/apiResponse.js';
+import { sendError, sendSuccess } from '../utils/apiResponse.js';
 
 export const otpSchema = z.object({
   phone: z.string().trim().min(1).max(32)
@@ -11,7 +11,9 @@ export const otpSchema = z.object({
 export const verifyOtpSchema = z.object({
   phone: z.string().trim().min(1).max(32),
   otp: z.string().min(1).max(32),
-  role: z.enum(['candidate', 'verifier', 'admin']).optional()
+  role: z.enum(['candidate', 'verifier', 'admin']).optional(),
+  name: z.string().trim().min(1).max(200).optional(),
+  email: z.string().trim().email().max(254).optional()
 });
 
 export function sendOtp(req, res) {
@@ -20,23 +22,30 @@ export function sendOtp(req, res) {
 }
 
 export async function verifyOtp(req, res) {
-  const { phone, otp, role } = req.body;
+  const { phone, otp, role, name, email } = req.body;
 
   if (otp !== env.MOCK_OTP) {
-    return res.status(401).json({ success: false, error: 'Invalid OTP' });
-  }
-
-  // Public OTP signup may create candidates only; privileged roles are provisioned out of band.
-  if (role && role !== 'candidate') {
-    return res.status(403).json({
-      success: false,
-      error: 'Verifier and admin accounts must be provisioned by an administrator'
-    });
+    return sendError(res, 'Invalid OTP', 401);
   }
 
   let user = await User.findOne({ phone });
+  if (user && role && role !== user.role) {
+    // FIX: Accept a selected role only when it matches the OTP-verified account.
+    return sendError(res, 'Selected role does not match this account', 403);
+  }
+
+  // FIX: Keep public OTP signup limited to candidates; privileged accounts remain provisioned.
+  if (!user && role && role !== 'candidate') {
+    return sendError(
+      res,
+      'Verifier and admin accounts must be provisioned by an administrator',
+      403
+    );
+  }
+
   if (!user) {
-    user = await User.create({ phone, role: 'candidate' });
+    // FIX: Persist profile fields submitted during candidate OTP registration.
+    user = await User.create({ phone, role: 'candidate', name, email });
   }
 
   const token = jwt.sign(

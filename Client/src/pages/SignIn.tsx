@@ -3,9 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { AuthSplitShell, OtpInputBoxes } from '../components/AuthSplitShell';
-import { api } from '../lib/api';
+import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
-import type { UserRole } from '../types';
 
 /**
  * Sign In Page (/signin):
@@ -18,20 +17,18 @@ export const SignIn: React.FC = () => {
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [submitting, setSubmitting] = useState(false);
 
-  const { setSession } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await api.requestOtp(phone);
-      if (!res.success) {
-        toast.error(res.error || 'Could not send OTP');
-        return;
-      }
+      await authService.requestOtp(phone);
       setStep(2);
       toast.success('OTP sent — use demo code 123456');
+    } catch {
+      // The shared API client reports request errors through its toast interceptor.
     } finally {
       setSubmitting(false);
     }
@@ -46,15 +43,11 @@ export const SignIn: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      const apiRole: UserRole = role === 'student' ? 'candidate' : 'verifier';
-      const res = await api.verifyOtp({ phone, otp, role: apiRole });
-      if (!res.success || !res.data) {
-        toast.error(res.error || 'Verification failed');
-        return;
-      }
-      setSession(res.data.token, res.data.user);
-      toast.success(`Welcome back, ${res.data.user.name}`);
-      navigate(res.data.user.role === 'candidate' ? '/student' : '/organizer');
+      const user = await login({ phone, otp, role });
+      toast.success(`Welcome back, ${user.name}`);
+      navigate(user.role === 'candidate' ? '/student' : '/organizer');
+    } catch {
+      // The shared API client reports request errors through its toast interceptor.
     } finally {
       setSubmitting(false);
     }

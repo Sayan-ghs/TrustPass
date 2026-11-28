@@ -33,19 +33,19 @@ Start the API in a second terminal:
 npm run dev
 ```
 
-For production, start with `npm start`. The API listens on `PORT` (default `3000`); `GET /health` checks that the process is responding. Database connection is required before the server starts.
+For production, start with `npm start`. The API listens on `PORT` (default `8000`); `GET /health` checks that the process is responding. Database connection is required before the server starts.
 
-The seed script prints the verifier, candidate, and event IDs. OTP is mocked: use the configured `MOCK_OTP` (default `123456`) to sign in. The seeded verifier can sign in without a `role` field; a public OTP request cannot grant verifier/admin privileges. The seeded ciphertext and hashes are non-sensitive demo values, not real encrypted documents or a valid client-built Merkle tree. Use client-generated cryptographic values in a real client.
+The seed script prints the verifier, candidate, and event IDs. OTP is mocked: use the configured `MOCK_OTP` (default `123456`) to sign in. The seeded verifier can sign in with the matching `verifier` role or without a `role` field; a public OTP request cannot grant verifier/admin privileges. The seeded ciphertext and hashes are non-sensitive demo values, not real encrypted documents or a valid client-built Merkle tree. Use client-generated cryptographic values in a real client.
 
 ## Environment variables
 
 | Variable | Required | Default | Description |
 |---|---:|---|---|
-| `PORT` | No | `3000` | HTTP port |
+| `PORT` | No | `8000` | HTTP port |
 | `MONGODB_URI` | Yes | — | MongoDB connection URI |
 | `JWT_SECRET` | Yes | — | JWT signing secret; at least 32 characters |
 | `JWT_EXPIRES_IN` | No | `7d` | JWT lifetime |
-| `CLIENT_ORIGIN` | No | `http://localhost:5173` | Allowed CORS origin; multiple origins may be comma-separated |
+| `CLIENT_ORIGIN` | No | `http://localhost:3000` | Allowed CORS origin; multiple origins may be comma-separated |
 | `ANTHROPIC_API_KEY` | No | Empty | Enables Claude call-letter parsing |
 | `CLAUDE_MODEL` | No | `claude-sonnet-5-5` | Anthropic model name |
 | `ISSUER_PRIVATE_KEY_PEM` | No | Empty | Issuer ECDSA P-256 private key PEM |
@@ -58,8 +58,8 @@ If both issuer PEM variables are empty, the process generates an in-memory ECDSA
 
 ## API conventions
 
-- Base URL: `http://localhost:3000`
-- JSON responses use `{ "success": true, "data": ... }` or `{ "success": false, "error": "..." }`.
+- Base URL: `http://localhost:8000`
+- JSON responses use `{ "success": true, "data": ..., "error": null }` or `{ "success": false, "data": null, "error": "..." }`.
 - Authenticated requests use `Authorization: Bearer <token>`.
 - Request JSON is limited to 10 MB. Call-letter uploads are limited to one PDF/image file up to 8 MB.
 - Candidate-only routes require a candidate account. Event creation is admin/verifier-only. Verification and event check-ins are verifier/admin-only; verifier access is limited to events they created or are assigned to.
@@ -94,7 +94,7 @@ If both issuer PEM variables are empty, the process generates an in-memory ECDSA
 
 ### Request/response shapes
 
-All responses below are inside the standard `{ success, data }` envelope unless showing an error.
+All responses below are inside the standard `{ success, data, error }` envelope.
 
 **Authentication**
 
@@ -105,7 +105,7 @@ All responses below are inside the standard `{ success, data }` envelope unless 
 ```
 
 ```json
-{ "success": true, "data": { "sent": true } }
+{ "success": true, "data": { "sent": true }, "error": null }
 ```
 
 `POST /api/auth/verify` (omit `role` when logging in as the seeded verifier):
@@ -148,7 +148,7 @@ Public signup can create candidate accounts only; it cannot assign verifier/admi
 }
 ```
 
-The hash/root values above are format-valid examples for API smoke testing only. Real clients must compute them in the browser. Response: `{ "success": true, "data": { "document": { "id": "<document-id>", "type": "aadhaar", "sha256": "...", "trust": "self-declared" }, "merkleRoot": "..." } }`.
+The hash/root values above are format-valid examples for API smoke testing only. Real clients must compute them in the browser. Response: `{ "success": true, "data": { "document": { "id": "<document-id>", "type": "aadhaar", "sha256": "...", "trust": "self-declared" }, "merkleRoot": "..." }, "error": null }`.
 
 `GET /api/vault` returns `data.docs` without ciphertext plus `data.merkleRoot`. `GET /api/vault/docs/:id` returns the owned document with ciphertext and IV. `DELETE /api/vault/docs/:id` requires a JSON body containing the updated `merkleRoot` and `leaves`.
 
@@ -202,7 +202,7 @@ Valid decisions are `approved`, `flagged`, and `rejected`. An approved pass is m
 
 **Issuer**
 
-`GET /api/issuer/public-key` returns `{ "success": true, "data": { "publicKey": "-----BEGIN PUBLIC KEY-----..." } }`.
+`GET /api/issuer/public-key` is available only outside production or with `DEMO_MODE=true`; it returns `{ "success": true, "data": { "publicKey": "-----BEGIN PUBLIC KEY-----..." }, "error": null }`.
 
 `POST /api/issuer/sign` (candidate bearer token; `userId` is optional):
 
@@ -210,7 +210,7 @@ Valid decisions are `approved`, `flagged`, and `rejected`. An approved pass is m
 { "sha256": "{{sha256}}", "type": "aadhaar" }
 ```
 
-The matching owned document must already exist. Response: `{ "success": true, "data": { "issuerId": "mock-university", "issuerSig": "<base64-signature>" } }`.
+The matching owned document must already exist. Response: `{ "success": true, "data": { "issuerId": "mock-university", "issuerSig": "<base64-signature>" }, "error": null }`.
 
 ## Postman walkthrough
 
@@ -218,7 +218,7 @@ Create a Postman environment with:
 
 | Variable | Initial value |
 |---|---|
-| `baseUrl` | `http://localhost:3000` |
+| `baseUrl` | `http://localhost:8000` |
 | `candidateToken` | (empty) |
 | `verifierToken` | (empty) |
 | `eventId` | (copy from seeded event or event-list response) |

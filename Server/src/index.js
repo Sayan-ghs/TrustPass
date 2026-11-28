@@ -14,17 +14,20 @@ import passesRoutes from './routes/passes.js';
 import vaultRoutes from './routes/vault.js';
 import verifyRoutes from './routes/verify.js';
 import { initializeSocket } from './services/socket.js';
-import { sendError } from './utils/apiResponse.js';
+import { sendError, sendSuccess } from './utils/apiResponse.js';
 
 const app = express();
 const httpServer = http.createServer(app);
 
 const allowedOrigins = env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean);
-app.use(helmet());
-app.use(cors({
+// FIX: Explicitly allow the frontend's bearer-token and JSON request headers.
+const corsOptions = {
   origin: allowedOrigins,
-  credentials: true
-}));
+  credentials: true,
+  allowedHeaders: ['Authorization', 'Content-Type']
+};
+app.use(helmet());
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
@@ -45,7 +48,8 @@ const authRateLimit = rateLimit({
 });
 
 app.get('/health', (req, res) => {
-  res.json({ success: true, data: { status: 'ok' } });
+  // FIX: Use the shared response envelope for the health endpoint.
+  return sendSuccess(res, { status: 'ok' });
 });
 app.use('/api/auth', authRateLimit, authRoutes);
 app.use('/api/vault', vaultRoutes);
@@ -56,10 +60,7 @@ app.use('/api/verify', verifyRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
-const io = initializeSocket(httpServer, {
-  origin: allowedOrigins,
-  credentials: true
-});
+const io = initializeSocket(httpServer, corsOptions);
 app.set('io', io);
 
 async function startServer() {

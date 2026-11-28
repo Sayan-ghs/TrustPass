@@ -1,14 +1,18 @@
+import { sendError } from '../utils/apiResponse.js';
+
 export function validateBody(schema) {
   return function validateRequestBody(req, res, next) {
     const result = schema.safeParse(req.body);
 
     if (!result.success) {
-      return res.status(400).json({
-        success: false,
-        error: result.error.issues
+      // FIX: Route validation failures through the shared response envelope.
+      return sendError(
+        res,
+        result.error.issues
           .map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`)
-          .join('; ')
-      });
+          .join('; '),
+        400
+      );
     }
 
     req.body = result.data;
@@ -21,12 +25,14 @@ export function validateParams(schema) {
     const result = schema.safeParse(req.params);
 
     if (!result.success) {
-      return res.status(400).json({
-        success: false,
-        error: result.error.issues
+      // FIX: Route validation failures through the shared response envelope.
+      return sendError(
+        res,
+        result.error.issues
           .map((issue) => `${issue.path.join('.') || 'params'}: ${issue.message}`)
-          .join('; ')
-      });
+          .join('; '),
+        400
+      );
     }
 
     req.params = result.data;

@@ -3,9 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { AuthSplitShell, OtpInputBoxes } from '../components/AuthSplitShell';
-import { api } from '../lib/api';
+import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
-import type { UserRole } from '../types';
 
 /**
  * Register Page (/register):
@@ -27,7 +26,7 @@ export const Register: React.FC = () => {
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [submitting, setSubmitting] = useState(false);
 
-  const { setSession } = useAuth();
+  const { register } = useAuth();
   const navigate = useNavigate();
 
   const handleRequestOtp = async (e: React.FormEvent) => {
@@ -38,13 +37,11 @@ export const Register: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      const res = await api.requestOtp(phone);
-      if (!res.success) {
-        toast.error(res.error || 'Could not request OTP');
-        return;
-      }
+      await authService.requestOtp(phone);
       setStep(2);
       toast.success('OTP dispatched — demo code is 123456');
+    } catch {
+      // The shared API client reports request errors through its toast interceptor.
     } finally {
       setSubmitting(false);
     }
@@ -59,21 +56,17 @@ export const Register: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      const apiRole: UserRole = role === 'student' ? 'candidate' : 'verifier';
-      const res = await api.verifyOtp({
+      const user = await register({
         phone,
         otp,
-        role: apiRole,
+        role,
         name,
         email,
       });
-      if (!res.success || !res.data) {
-        toast.error(res.error || 'OTP verification failed');
-        return;
-      }
-      setSession(res.data.token, res.data.user);
       toast.success('Account verified — vault ready');
-      navigate(res.data.user.role === 'candidate' ? '/student' : '/organizer');
+      navigate(user.role === 'candidate' ? '/student' : '/organizer');
+    } catch {
+      // The shared API client reports request errors through its toast interceptor.
     } finally {
       setSubmitting(false);
     }
