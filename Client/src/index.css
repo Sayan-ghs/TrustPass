@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+@theme {
+  /* Core brand palette */
+  --color-ink: #000000;
+  --color-ink2: #0B0B0C;
+  --color-grid: #1A1A1C;
+  --color-mint: #7CF0B4;
+  --color-paper: #C9F7DF;
+  --color-cream: #F4F1EA;
+  --color-amber: #FF9F43;
+  --color-rose: #FF6B81;
+  --color-text: #FFFFFF;
+  --color-mute: #9B9B9B;
+
+  /* Document card back palette (8 muted tones) */
+  --color-doc-slate: #3B5B8C;
+  --color-doc-rust: #B5653A;
+  --color-doc-sage: #5F8F6B;
+  --color-doc-violet: #7A5CA8;
+  --color-doc-mustard: #C9A23F;
+  --color-doc-teal: #2F7F86;
+  --color-doc-rose: #B35A7A;
+  --color-doc-graphite: #3A3A3F;
+
+  /* Typography */
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-hud: "Doto", "JetBrains Mono", monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-card: 14px;
+  --radius-glass: 28px;
+  --radius-pill: 9999px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: auto;
+    background-color: #000000;
+    color: #ffffff;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  /* Accessible focus ring everywhere */
+  :focus-visible {
+    outline: 2px solid #7CF0B4;
+    outline-offset: 2px;
+  }
+}
+
+/* Display headline utility */
+.font-display-hero {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  line-height: 0.9;
+  text-wrap: balance;
+}
+
+/* Copper metallic surface for 3D Phone */
+.bg-copper-metal {
+  background: linear-gradient(135deg, #F2A268, #C8733B 45%, #8E4B22 70%, #E9965A);
+}
+
+.bg-graphite-metal {
+  background: linear-gradient(135deg, #52555E, #2C2E35 45%, #16171B 75%, #474A54);
+}
+
+/* HUD 40px subtle engineering grid */
+.bg-hud-grid {
+  background-color: #0B0B0C;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Subtle scanline overlay for scanner HUD */
+.hud-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.02) 0px,
+    rgba(255, 255, 255, 0.02) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+/* Pure CSS 3D Phone geometry */
+.phone-scene {
+  perspective: 1600px;
+}
+
+.phone-body {
+  --w: 256px;
+  --h: calc(var(--w) * 2.05);
+  --d: 10px;
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  transform-style: preserve-3d;
+}
+
+.phone-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* CRT flicker transition on screen theme switch */
+@keyframes crtFlicker {
+  0% { opacity: 1; filter: brightness(1); }
+  25% { opacity: 0.35; filter: brightness(1.6) contrast(1.4); }
+  50% { opacity: 0.85; filter: brightness(0.7); }
+  75% { opacity: 0.45; filter: brightness(1.4); }
+  100% { opacity: 1; filter: brightness(1); }
+}
+
+.animate-crt-flicker {
+  animation: crtFlicker 120ms steps(4, end);
+}
+
+/* Tamper glitch shake */
+@keyframes glitchShake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-6px) skewX(-2deg); }
+  30% { transform: translateX(5px) skewX(2deg); }
+  45% { transform: translateX(-4px) skewX(-1deg); }
+  60% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+
+.animate-glitch-shake {
+  animation: glitchShake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Shimmer for upload pipeline */
+@keyframes glassShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.animate-glass-shimmer {
+  animation: glassShimmer 1.4s ease-in-out infinite;
+}
+
+/* Student frosted glass backdrop */
+.student-backdrop {
+  background: linear-gradient(150deg, #E9ECF4 0%, #EFF1F7 45%, #F6F1F7 100%);
+}
+
+/* Tabular numerals helper */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbar for horizontal chips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-crt-flicker,
+  .animate-glitch-shake,
+  .animate-glass-shimmer {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,76 @@
+import React, { Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth } from './context/AuthContext';
+import type { UserRole } from './types';
+import { Landing } from './pages/Landing';
+import { SignIn } from './pages/SignIn';
+import { Register } from './pages/Register';
+import { NotFound } from './pages/NotFound';
+
+const StudentApp = React.lazy(() =>
+  import('./student/StudentApp').then((m) => ({ default: m.StudentApp }))
+);
+const OrganizerApp = React.lazy(() =>
+  import('./organizer/OrganizerApp').then((m) => ({ default: m.OrganizerApp }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="min-h-screen bg-ink text-white flex items-center justify-center font-mono text-xs uppercase tracking-widest text-mute">
+      Loading TrustPass workspace…
+    </div>
+  );
+}
+
+function ProtectedRoute({
+  allowedRoles,
+  children,
+}: {
+  allowedRoles: UserRole[];
+  children: React.ReactNode;
+}) {
+  const { isAuthenticated, user } = useAuth();
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/signin" replace />;
+  }
+  if (!allowedRoles.includes(user.role)) {
+    const fallback = user.role === 'candidate' ? '/student' : '/organizer';
+    return <Navigate to={fallback} replace />;
+  }
+  return <>{children}</>;
+}
+
+/**
+ * Application router covering Landing (/), Auth (/signin, /register),
+ * Protected Student App (/student), Protected Organizer Console (/organizer), and 404 (*).
+ */
+export const AppRouter: React.FC = () => {
+  return (
+    <BrowserRouter>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/signin" element={<SignIn />} />
+          <Route path="/register" element={<Register />} />
+          <Route
+            path="/student"
+            element={
+              <ProtectedRoute allowedRoles={['candidate']}>
+                <StudentApp />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/organizer"
+            element={
+              <ProtectedRoute allowedRoles={['verifier', 'admin']}>
+                <OrganizerApp />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  );
+};

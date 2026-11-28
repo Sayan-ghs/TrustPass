@@ -1,0 +1,6 @@
+{
+  "name": "TrustPass",
+  "description": "One encrypted pass for every document. Check event readiness, catch mismatches early, and verify passes in one scan.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
