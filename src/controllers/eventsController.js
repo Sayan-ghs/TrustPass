@@ -1,0 +1,190 @@
+import { z } from 'zod';
+import CheckIn from '../models/CheckIn.js';
+import Document from '../models/Document.js';
+import Event from '../models/Event.js';
+import { canAccessEvent } from '../services/eventAccess.js';
+import { parseCallLetter } from '../services/claude.js';
+import { sendError, sendSuccess } from '../utils/apiResponse.js';
+
+const objectIdSchema = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ID');
+const dateSchema = z.string().datetime({ offset: true })
+  .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be an ISO date'));
+const requiredDocSchema = z.object({
+  type: z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/),
+  mandatory: z.boolean().default(true),
+  notes: z.string().trim().max(500).default('')
+}).strict();
+
+export const createEventSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  date: dateSchema,
+  requiredDocs: z.array(requiredDocSchema).min(1).max(100),
+  verifierIds: z.array(objectIdSchema).max(100).default([])
+}).strict();
+
+export const eventIdSchema = z.object({ id: objectIdSchema });
+export const parseCallLetterSchema = z.object({}).strict();
+
+export async function createEvent(req, res) {
+  const { name, date, requiredDocs, verifierIds } = req.body;
+  const assignedVerifiers = new Set(verifierIds);
+  if (req.user.role === 'verifier') {
+    assignedVerifiers.add(req.user.id);
+  }
+
+  const event = await Event.create({
+    name,
+    orgId: req.user._id,
+    date: new Date(date),
+    requiredDocs,
+    verifierIds: [...assignedVerifiers]
+  });
+
+  return sendSuccess(res, { event }, 201);
+}
+
+export async function listEvents(req, res) {
+  const events = await Event.find({ status: 'active' })
+    .select('name orgId date requiredDocs verifierIds status')
+    .sort({ date: 1 })
+    .lean();
+  return sendSuccess(res, { events });
+}
+
+export async function parseEventCallLetter(req, res) {
+  if (!req.file) {
+    return sendError(res, 'Upload a call letter in the file field', 400);
+  }
+
+  const result = await parseCallLetter(req.file.buffer, req.file.mimetype);
+  return sendSuccess(res, result);
+}
+
+export async function getEvent(req, res) {
+  const event = await Event.findById(req.params.id).lean();
+  if (!event) {
+    return sendError(res, 'Event not found', 404);
+  }
+  return sendSuccess(res, { event });
+}
+
+function normalizedName(name) {
+  return name.normalize('NFKC').toLowerCase().replace(/[.\s]/g, '');
+}
+
+function normalizedDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+export async function getReadiness(req, res) {
+  const event = await Event.findById(req.params.id).select('date requiredDocs').lean();
+  if (!event) {
+    return sendError(res, 'Event not found', 404);
+  }
+
+  const documents = await Document.find({ userId: req.user._id })
+    .select('type trust metadata')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const problems = [];
+  const problemTypes = new Set();
+  const namedDocuments = documents.filter((document) => document.metadata?.name?.trim());
+  const distinctNames = new Set(namedDocuments.map((document) => normalizedName(document.metadata.name)));
+  if (distinctNames.size > 1) {
+    const docTypes = [...new Set(namedDocuments.map((document) => document.type))];
+    problems.push({ type: 'name_mismatch', docTypes });
+    docTypes.forEach((type) => problemTypes.add(type));
+  }
+
+  const documentsWithDob = documents.filter((document) => document.metadata?.dob);
+  const distinctDobs = new Set(
+    documentsWithDob.map((document) => normalizedDate(document.metadata.dob)).filter(Boolean)
+  );
+  if (distinctDobs.size > 1) {
+    const docTypes = [...new Set(documentsWithDob.map((document) => document.type))];
+    problems.push({ type: 'dob_mismatch', docTypes });
+    docTypes.forEach((type) => problemTypes.add(type));
+  }
+
+  const selectedDocuments = new Map();
+  for (const document of documents) {
+    if (!selectedDocuments.has(document.type)) {
+      selectedDocuments.set(document.type, document);
+    }
+  }
+
+  const readiness = event.requiredDocs.map((requiredDoc) => {
+    const document = selectedDocuments.get(requiredDoc.type);
+    if (!document) {
+      return {
+        type: requiredDoc.type,
+        mandatory: requiredDoc.mandatory,
+        notes: requiredDoc.notes,
+        status: 'missing'
+      };
+    }
+
+    if (document.metadata?.expiresOn && new Date(document.metadata.expiresOn) < new Date(event.date)) {
+      problems.push({ type: 'expired_document', docType: document.type });
+      problemTypes.add(document.type);
+    }
+
+    if (
+      document.type === 'photo'
+      && typeof document.metadata?.fileSizeKB === 'number'
+      && (document.metadata.fileSizeKB < 20 || document.metadata.fileSizeKB > 200)
+    ) {
+      problems.push({ type: 'photo_size_out_of_range', docType: document.type });
+      problemTypes.add(document.type);
+    }
+
+    return {
+      type: requiredDoc.type,
+      mandatory: requiredDoc.mandatory,
+      notes: requiredDoc.notes,
+      status: problemTypes.has(requiredDoc.type)
+        ? 'problem'
+        : document.trust === 'issuer-verified' ? 'ready' : 'self-declared'
+    };
+  });
+
+  const mandatoryDocs = readiness.filter((item) => item.mandatory);
+  const readyCount = mandatoryDocs.filter((item) => ['ready', 'self-declared'].includes(item.status)).length;
+  const readinessPercentage = mandatoryDocs.length === 0
+    ? 100
+    : Math.round((readyCount / mandatoryDocs.length) * 100);
+
+  return sendSuccess(res, { readiness, readinessPercentage, problems });
+}
+
+export async function getEventCheckins(req, res) {
+  const event = await Event.findById(req.params.id).select('orgId verifierIds').lean();
+  if (!event) {
+    return sendError(res, 'Event not found', 404);
+  }
+  if (!canAccessEvent(req.user, event)) {
+    return sendError(res, 'Not assigned to this event', 403);
+  }
+
+  const checkins = await CheckIn.find({ eventId: event._id })
+    .sort({ createdAt: -1 })
+    .populate({
+      path: 'passId',
+      select: 'userId',
+      populate: { path: 'userId', select: 'name' }
+    })
+    .lean();
+
+  return sendSuccess(res, {
+    checkins: checkins.map((checkin) => ({
+      id: checkin._id,
+      candidateName: checkin.passId?.userId?.name ?? 'Unknown candidate',
+      decision: checkin.decision,
+      flags: checkin.flags,
+      note: checkin.note,
+      createdAt: checkin.createdAt
+    }))
+  });
+}

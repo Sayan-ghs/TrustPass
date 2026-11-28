@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import Event from '../models/Event.js';
+import Pass from '../models/Pass.js';
+import Vault from '../models/Vault.js';
+import { writeAuditLog } from '../services/audit.js';
+import { emitTo } from '../services/socket.js';
+import { sendError, sendSuccess } from '../utils/apiResponse.js';
+
+const objectIdSchema = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ID');
+const hashSchema = z.string().regex(/^[a-fA-F0-9]{64}$/, 'Must be a 64-character hexadecimal hash')
+  .transform((hash) => hash.toLowerCase());
+const base64Schema = z.string().min(1).regex(
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,
+  'Must be base64-encoded'
+);
+const docTypeSchema = z.string().trim().regex(/^[a-z][a-z0-9_]{1,63}$/);
+
+const proofNodeSchema = z.object({
+  position: z.enum(['left', 'right']),
+  hash: hashSchema
+}).strict();
+const proofSchema = z.object({
+  docType: docTypeSchema,
+  sha256: hashSchema,
+  proof: z.array(proofNodeSchema).max(256)
+}).strict();
+const docCiphertextSchema = z.object({
+  docType: docTypeSchema,
+  ciphertext: base64Schema,
+  iv: base64Schema
+}).strict();
+
+export const createPassSchema = z.object({
+  eventId: objectIdSchema,
+  merkleRoot: hashSchema,
+  proofs: z.array(proofSchema).max(100),
+  docCiphertexts: z.array(docCiphertextSchema).max(100),
+  wrappedPassKey: z.string().min(1).max(8192),
+  salt: z.string().min(1).max(1024),
+  publicKey: z.string().min(1).max(8192),
+  signature: z.string().min(1).max(8192),
+  ttlMinutes: z.number().int().min(1).max(720).default(360)
+}).strict();
+
+export const passIdSchema = z.object({ id: objectIdSchema });
+
+export async function createPass(req, res) {
+  const {
+    eventId,
+    merkleRoot,
+    proofs,
+    docCiphertexts,
+    wrappedPassKey,
+    salt,
+    publicKey,
+    signature,
+    ttlMinutes
+  } = req.body;
+
+  const [vault, event] = await Promise.all([
+    Vault.findOne({ userId: req.user._id }).select('merkleRoot').lean(),
+    Event.findById(eventId).select('status').lean()
+  ]);
+  if (!vault || vault.merkleRoot.toLowerCase() !== merkleRoot) {
+    return sendError(res, 'Pass Merkle root does not match the current vault', 409);
+  }
+  if (!event) {
+    return sendError(res, 'Event not found', 404);
+  }
+  if (event.status !== 'active') {
+    return sendError(res, 'Cannot create a pass for a closed event', 409);
+  }
+
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+  const pass = await Pass.create({
+    userId: req.user._id,
+    eventId,
+    merkleRoot,
+    proofs,
+    docCiphertexts,
+    wrappedPassKey,
+    salt,
+    publicKey,
+    signature,
+    expiresAt
+  });
+
+  await writeAuditLog({
+    req,
+    action: 'pass_created',
+    passId: pass._id,
+    eventId: pass.eventId
+  });
+
+  return sendSuccess(res, { passId: pass.id }, 201);
+}
+
+export async function revokePass(req, res) {
+  const pass = await Pass.findOne({
+    _id: req.params.id,
+    userId: req.user._id
+  });
+  if (!pass) {
+    return sendError(res, 'Pass not found', 404);
+  }
+
+  pass.revoked = true;
+  pass.status = 'revoked';
+  await pass.save();
+  await writeAuditLog({
+    req,
+    action: 'pass_revoked',
+    passId: pass._id,
+    eventId: pass.eventId
+  });
+
+  emitTo(`pass:${pass.id}`, 'pass:revoked', {
+    passId: pass.id,
+    eventId: pass.eventId.toString(),
+    revokedAt: new Date().toISOString()
+  });
+  return sendSuccess(res, { passId: pass.id, revoked: true });
+}
+
+export async function listMyPasses(req, res) {
+  const passes = await Pass.find({ userId: req.user._id })
+    .select('eventId merkleRoot expiresAt revoked status createdAt')
+    .populate({ path: 'eventId', select: 'name date' })
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return sendSuccess(res, {
+    passes: passes.map((pass) => ({
+      id: pass._id,
+      event: pass.eventId,
+      merkleRoot: pass.merkleRoot,
+      expiresAt: pass.expiresAt,
+      revoked: pass.revoked,
+      status: pass.status,
+      createdAt: pass.createdAt
+    }))
+  });
+}
