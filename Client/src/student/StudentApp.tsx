@@ -320,7 +320,7 @@ export const StudentApp: React.FC = () => {
                 callLetterMode={callLetterMode}
                 onCallLetterModeChange={setCallLetterMode}
                 existingHashes={vault.map((d) => d.sha256)}
-                holderName={user?.name || 'Aarav Sharma'}
+                holderName={user?.name || 'Student'}
                 onUploaded={handleUploaded}
                 onParsedEventCreated={(newEventId) => void loadAll(newEventId)}
                 fileInputRef={fileInputRef}

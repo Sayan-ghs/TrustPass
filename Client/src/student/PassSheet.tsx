@@ -72,8 +72,11 @@ export const PassSheet: React.FC<PassSheetProps> = ({
   const navigate = useNavigate();
 
   useEffect(() => {
-    setEventId(defaultEventId);
-  }, [defaultEventId]);
+    const fallbackId = defaultEventId || events[0]?.id || '';
+    if (fallbackId && (!eventId || !events.some((e) => e.id === eventId))) {
+      setEventId(fallbackId);
+    }
+  }, [defaultEventId, events, eventId]);
 
   useEffect(() => {
     if (!open) return;
@@ -100,6 +103,10 @@ export const PassSheet: React.FC<PassSheetProps> = ({
   }, [open, activePass, onClose]);
 
   const handleGenerate = async () => {
+    if (!eventId) {
+      toast.error('No active event selected. Ask an organizer to create an event first.');
+      return;
+    }
     if (pin.length < 4 || pin.length > 6) {
       toast.error('Enter a 4 to 6 digit PIN');
       return;
@@ -115,14 +122,15 @@ export const PassSheet: React.FC<PassSheetProps> = ({
       const leafHashes: string[] = [];
 
       for (const doc of vault) {
+        const meta = doc.metadata || ({} as VaultDocument['metadata']);
         const canonicalDoc = JSON.stringify({
-          title: doc.title,
+          title: doc.title || doc.type,
           type: doc.type,
-          holderName: doc.metadata.holderName,
-          idNumber: doc.metadata.idNumber,
-          issuer: doc.metadata.issuer,
-          issueDate: doc.metadata.issueDate,
-          previewSummary: doc.metadata.previewSummary,
+          holderName: meta.holderName || '',
+          idNumber: meta.idNumber || '',
+          issuer: meta.issuer || '',
+          issueDate: meta.issueDate || '',
+          previewSummary: meta.previewSummary || '',
         });
         const leaf = await hash(canonicalDoc);
         const enc = await encrypt(canonicalDoc, passKey);

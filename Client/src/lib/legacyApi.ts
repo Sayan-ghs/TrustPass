@@ -271,8 +271,33 @@ export const api = {
   async getVault(): Promise<ApiResponse<VaultDocument[]>> {
     if (!USE_MOCK) {
       const { data } = await http.get('/api/vault');
-      // Server wraps the list: { success, data: { docs: [...], merkleRoot } }
-      return { success: data.success, data: data.data?.docs ?? [] };
+      const rawDocs = data.data?.docs ?? [];
+      const mapped: VaultDocument[] = rawDocs.map((d: any) => {
+        const catalogEntry = DOCUMENT_CATALOG.find((c) => c.type === d.type);
+        return {
+          id: String(d.id || d._id),
+          type: d.type,
+          title: catalogEntry?.label || d.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
+          trustLevel: d.trust === 'issuer-verified' ? 'issuer_verified' : 'self_declared',
+          sizeBytes: typeof d.metadata?.fileSizeKB === 'number' ? d.metadata.fileSizeKB * 1024 : 0,
+          uploadedAt: d.createdAt || new Date().toISOString(),
+          sha256: d.sha256 || '',
+          iv: '',
+          ciphertext: '',
+          merkleRoot: data.data?.merkleRoot || '',
+          leaves: [],
+          color: catalogEntry?.color || 'slate',
+          metadata: {
+            holderName: d.metadata?.name || '',
+            idNumber: '',
+            issuer: '',
+            issueDate: d.metadata?.issuedOn || '',
+            fileName: '',
+            mimeType: '',
+          },
+        };
+      });
+      return { success: data.success, data: mapped };
     }
     await delay(140);
     const store = await loadMockStore();
