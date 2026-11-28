@@ -21,6 +21,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "@yudiel/react-qr-scanner": "^2.6.0",
     "axios": "^1.21.1",
+    "cors": "^2.8.6",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "gsap": "^3.15.1",
