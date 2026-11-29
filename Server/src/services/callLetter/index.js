@@ -17,6 +17,19 @@ function emptyEvent() {
   };
 }
 
+function computeOverallConfidence(source, requiredDocs) {
+  if (source !== 'gemini' || !requiredDocs || requiredDocs.length === 0) {
+    return 'low';
+  }
+  if (requiredDocs.some((d) => d.confidence === 'low')) {
+    return 'low';
+  }
+  if (requiredDocs.some((d) => d.confidence === 'medium')) {
+    return 'medium';
+  }
+  return 'high';
+}
+
 function buildWarnings({ lowQuality, partiallyUnreadable, requiredDocs, eventDate }) {
   const warnings = [];
   if (lowQuality) {
@@ -81,6 +94,7 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
     const result = {
       source: 'gemini',
       fallback: false,
+      confidence: computeOverallConfidence('gemini', requiredDocs),
       event: validated.event,
       requiredDocs,
       warnings: buildWarnings({
@@ -109,6 +123,7 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
         const result = {
           source: 'ocr_rules',
           fallback: true,
+          confidence: 'low',
           event: emptyEvent(),
           requiredDocs: ocr.requiredDocs,
           warnings: buildWarnings({
@@ -131,6 +146,7 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
   const fallbackResult = {
     source: 'fallback',
     fallback: true,
+    confidence: 'low',
     event: emptyEvent(),
     requiredDocs: fallbackDocs,
     warnings: [

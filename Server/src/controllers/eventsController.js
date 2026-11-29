@@ -5,6 +5,7 @@ import Event from '../models/Event.js';
 import EventParticipant from '../models/EventParticipant.js';
 import { canAccessEvent } from '../services/eventAccess.js';
 import { parseCallLetterPipeline } from '../services/callLetter/index.js';
+import { checkVaultMismatches } from '../services/callLetter/mismatchCheck.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
 
 // Unambiguous uppercase alphanumeric charset excluding 0/O/1/I
@@ -129,7 +130,19 @@ export async function parseEventCallLetter(req, res) {
 
   // FEATURE: Call-letter scan + OCR pipeline (Gemini 4 Hydrogen -> Tesseract OCR -> fallback).
   const result = await parseCallLetterPipeline(req.file.buffer, req.file.mimetype);
-  return sendSuccess(res, result);
+
+  // FIX: Run deterministic vault mismatch check against the authenticated user's DB documents
+  // (never cached, since vault documents can change independently of the notice file).
+  const vaultDocs = req.user?._id
+    ? await Document.find({ userId: req.user._id }).select('type metadata').sort({ createdAt: -1 }).lean()
+    : [];
+  const problems = checkVaultMismatches({
+    requiredDocs: result.requiredDocs,
+    event: result.event,
+    vaultDocs
+  });
+
+  return sendSuccess(res, { ...result, problems });
 }
 
 export async function getEvent(req, res) {

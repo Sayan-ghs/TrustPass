@@ -81,8 +81,10 @@ export async function extractCallLetter(buffer, mimeType) {
     );
 
   let response;
+  const startedAt = Date.now();
   try {
     response = await runModel(env.GEMINI_MODEL, true);
+    console.info(`[call-letter] stage=gemini model=${env.GEMINI_MODEL} durationMs=${Date.now() - startedAt}`);
   } catch (firstErr) {
     const status = firstErr?.status ?? firstErr?.httpStatusCode;
     const msg = String(firstErr?.message || '').toLowerCase();
@@ -91,11 +93,14 @@ export async function extractCallLetter(buffer, mimeType) {
       // or retry without thinkingConfig if thinkingLevel is unsupported.
       const fallbackModel = env.GEMINI_MODEL === 'gemini-4-hydrogen' ? 'gemini-2.5-flash' : env.GEMINI_MODEL;
       response = await runModel(fallbackModel, false);
+      console.info(`[call-letter] stage=gemini_fallback model=${fallbackModel} durationMs=${Date.now() - startedAt}`);
     } else if (status === 400 && msg.includes('thinking')) {
       response = await runModel(env.GEMINI_MODEL, false);
+      console.info(`[call-letter] stage=gemini_no_thinking model=${env.GEMINI_MODEL} durationMs=${Date.now() - startedAt}`);
     } else if (isRetryableError(firstErr)) {
       await sleep(1000);
       response = await runModel(env.GEMINI_MODEL, true);
+      console.info(`[call-letter] stage=gemini_retry model=${env.GEMINI_MODEL} durationMs=${Date.now() - startedAt}`);
     } else {
       throw firstErr;
     }

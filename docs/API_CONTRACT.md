@@ -60,7 +60,7 @@ On error, `success` is `false`, `data` is `null`, and `error` is a human-readabl
 - `GET /api/events/by-room/:roomId` (`candidate`, 20/min rate limit) → `{ event: { id, roomId, name, organizerName, date, requiredDocs, status } }`
 - `POST /api/events/:id/join` (`candidate`, idempotent) → `{ participant: { eventId, userId, status, joinedAt } }`
 - `POST /api/events/parse` (`candidate`, `verifier`, `admin`, 10/min rate limit) — `multipart/form-data` (`file`: JPEG/PNG/WebP/PDF, max 8 MB) →
-  `{ source: "gemini"|"ocr_rules"|"fallback", fallback: boolean, event: { name, organizer, date, venue, reportingTime }, requiredDocs: [{ type, mandatory, copies, notes, evidence, confidence }], warnings: string[] }`
+  `{ source: "gemini"|"ocr_rules"|"fallback", fallback: boolean, confidence: "high"|"medium"|"low", event: { name, organizer, date, venue, reportingTime }, requiredDocs: [{ type, mandatory, copies, notes, evidence, confidence }], warnings: string[], problems: [{ type, issue, severity, humanMessage }] }`
 - `GET /api/events/document-types` → `{ documentTypes: [{ slug, label }] }`
 - `GET /api/events/:id/readiness` (`candidate`) → `{ readiness: [{ type, mandatory, notes, status, source }], readinessPercentage, problems }`
 - `GET /api/events/:id/checkins` (`admin`, `verifier`) → `{ checkins }`
