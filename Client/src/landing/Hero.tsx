@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from '@phosphor-icons/react';
 import { gsap, ScrollTrigger, SplitText, prefersReducedMotion } from '../lib/gsap';
 import { useRole } from '../context/RoleContext';
+import { useAuth } from '../context/AuthContext';
 import { DocCard, type DocCardSpec } from '../components/DocCard';
 
 interface HeroCardPlacement {
@@ -480,8 +481,14 @@ export const Hero: React.FC = () => {
     return () => ctx.revert();
   }, [visibleCards]);
 
+  const { isAuthenticated, user } = useAuth();
+  const dashboardTarget = user?.role === 'candidate' ? '/student' : '/organizer';
   const ctaLabel = role === 'student' ? 'Upload my documents' : 'Create an event';
-  const ctaTarget = role === 'student' ? '/register?role=student' : '/register?role=organizer';
+  const ctaTarget = isAuthenticated && user
+    ? dashboardTarget
+    : role === 'student'
+      ? '/register?role=student'
+      : '/register?role=organizer';
 
   return (
     <section

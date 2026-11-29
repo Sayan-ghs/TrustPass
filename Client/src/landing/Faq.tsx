@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from '@phosphor-icons/react';
 import { Accordion, type AccordionItem } from '../components/Accordion';
+import { useAuth } from '../context/AuthContext';
 
 const FAQ_ITEMS: AccordionItem[] = [
   {
@@ -100,20 +101,30 @@ export const Faq: React.FC = () => {
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5 relative z-10">
-            <Link
-              to="/register?role=student"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white text-ink text-sm font-semibold hover:bg-mint transition-colors"
-            >
-              <span>Register as student</span>
-              <ArrowRight size={16} weight="bold" />
-            </Link>
-            <Link
-              to="/register?role=organizer"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full border border-white/25 text-white text-sm font-semibold hover:bg-white/10 transition-colors"
-            >
-              <span>Register as organizer</span>
-              <ArrowRight size={16} weight="bold" />
-            </Link>
+            {(() => {
+              const { isAuthenticated, user } = useAuth();
+              const target = isAuthenticated && user
+                ? (user.role === 'candidate' ? '/student' : '/organizer')
+                : null;
+              return (
+                <>
+                  <Link
+                    to={target || '/register?role=student'}
+                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white text-ink text-sm font-semibold hover:bg-mint transition-colors"
+                  >
+                    <span>{target && user?.role === 'candidate' ? 'Open Student Dashboard' : 'Register as student'}</span>
+                    <ArrowRight size={16} weight="bold" />
+                  </Link>
+                  <Link
+                    to={target || '/register?role=organizer'}
+                    className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full border border-white/25 text-white text-sm font-semibold hover:bg-white/10 transition-colors"
+                  >
+                    <span>{target && user?.role !== 'candidate' ? 'Open Organizer Console' : 'Register as organizer'}</span>
+                    <ArrowRight size={16} weight="bold" />
+                  </Link>
+                </>
+              );
+            })()}
           </div>
         </div>
       </div>

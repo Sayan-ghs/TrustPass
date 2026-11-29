@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from '@phosphor-icons/react';
 import { DocCard, type DocCardSpec } from '../components/DocCard';
+import { useAuth } from '../context/AuthContext';
 
 const PROOF_CARDS: Array<{
   title: string;
@@ -84,6 +85,8 @@ const PROOF_CARDS: Array<{
  * SCENE 7 — FOUR CARDS (Dark #000 with tall violet-to-black gradient proof cards).
  */
 export const FourCards: React.FC = () => {
+  const { isAuthenticated, user } = useAuth();
+  const dashboardTarget = user?.role === 'candidate' ? '/student' : '/organizer';
   return (
     <section className="relative w-full bg-ink text-white px-5 md:px-10 py-24 md:py-32">
       <div className="max-w-[1360px] mx-auto">
@@ -135,7 +138,7 @@ export const FourCards: React.FC = () => {
                   {item.stat}
                 </span>
                 <Link
-                  to={item.to}
+                  to={isAuthenticated && user ? dashboardTarget : item.to}
                   aria-label={`Learn more about ${item.title}`}
                   className="w-8 h-8 rounded-full border border-white/15 flex items-center justify-center text-white/80 group-hover:bg-white group-hover:text-ink transition-colors shrink-0"
                 >

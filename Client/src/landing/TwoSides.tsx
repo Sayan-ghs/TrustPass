@@ -12,6 +12,7 @@ import {
   ArrowRight,
 } from '@phosphor-icons/react';
 import { useRole } from '../context/RoleContext';
+import { useAuth } from '../context/AuthContext';
 
 const STUDENT_STEPS = [
   {
@@ -240,19 +241,27 @@ export const TwoSides: React.FC = () => {
         </AnimatePresence>
 
         <div className="mt-10 flex justify-center md:justify-start">
-          <Link
-            to={`/register?role=${role}`}
-            className={`inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold transition-colors ${
-              role === 'student'
-                ? 'bg-mint text-ink hover:bg-mint/90'
-                : 'bg-amber text-ink hover:bg-amber/90'
-            }`}
-          >
-            <span>
-              {role === 'student' ? 'Start your Student Vault' : 'Launch Organizer Console'}
-            </span>
-            <ArrowRight size={16} weight="bold" />
-          </Link>
+          {(() => {
+            const { isAuthenticated, user } = useAuth();
+            const target = isAuthenticated && user
+              ? (user.role === 'candidate' ? '/student' : '/organizer')
+              : `/register?role=${role}`;
+            return (
+              <Link
+                to={target}
+                className={`inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold transition-colors ${
+                  role === 'student'
+                    ? 'bg-mint text-ink hover:bg-mint/90'
+                    : 'bg-amber text-ink hover:bg-amber/90'
+                }`}
+              >
+                <span>
+                  {role === 'student' ? 'Start your Student Vault' : 'Launch Organizer Console'}
+                </span>
+                <ArrowRight size={16} weight="bold" />
+              </Link>
+            );
+          })()}
         </div>
       </div>
     </section>
