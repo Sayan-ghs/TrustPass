@@ -34,5 +34,8 @@ function normalizeMongoUri(uri) {
 
 export async function connectToDatabase() {
   await mongoose.connect(normalizeMongoUri(env.MONGODB_URI));
+  // FIX: Drop legacy unique phone_1 index if present so students registering without a phone
+  // (or with an empty phone) never hit E11000 -> 409 Conflict on a brand new email.
+  await mongoose.connection.collection('users').dropIndex('phone_1').catch(() => {});
   console.info('Connected to MongoDB');
 }

@@ -7,28 +7,35 @@ import { sendError, sendSuccess } from '../utils/apiResponse.js';
 
 // ── Schemas ──────────────────────────────────────────────────────────────────
 
+const phoneSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .optional()
+  .transform((val) => (val ? val : undefined));
+
 export const studentRegisterSchema = z.object({
   name:     z.string().trim().min(1).max(200),
-  email:    z.string().trim().email().max(254),
+  email:    z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(8).max(128),
-  phone:    z.string().trim().max(32).optional()
+  phone:    phoneSchema
 }).strict();
 
 export const studentLoginSchema = z.object({
-  email:    z.string().trim().email().max(254),
+  email:    z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(1).max(128)
 }).strict();
 
 export const organizerRegisterSchema = z.object({
   name:       z.string().trim().min(1).max(200),
-  email:      z.string().trim().email().max(254),
+  email:      z.string().trim().toLowerCase().email().max(254),
   password:   z.string().min(8).max(128),
   inviteCode: z.string().min(1).max(128),
-  phone:      z.string().trim().max(32).optional()
+  phone:      phoneSchema
 }).strict();
 
 export const organizerLoginSchema = z.object({
-  email:    z.string().trim().email().max(254),
+  email:    z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(1).max(128)
 }).strict();
 
@@ -69,7 +76,13 @@ export async function studentRegister(req, res) {
 
   // FIX: Hash password with bcrypt before persisting; never store plain text.
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.create({ name, email, passwordHash, phone, role: 'candidate' });
+  const user = await User.create({
+    name,
+    email,
+    passwordHash,
+    ...(phone ? { phone } : {}),
+    role: 'candidate'
+  });
   const token = issueToken(user);
   return sendSuccess(res, { token, user: userPayload(user) }, 201);
 }

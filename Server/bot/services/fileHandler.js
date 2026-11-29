@@ -52,8 +52,6 @@ export async function processAndStoreTelegramDocument({
 
   const sizeKB = Math.max(1, Math.round(buffer.length / 1024));
   const cleanMetadata = {
-    previewSummary: `Uploaded via Telegram · ${sizeKB} KB`,
-    mimeType: detectedMime,
     fileSizeKB: sizeKB,
     ...metadata
   };
@@ -65,8 +63,6 @@ export async function processAndStoreTelegramDocument({
     sha256: fileSha256,
     merkleRoot: merkle.root,
     leaves: merkle.leaves,
-    trust: 'self-declared',
-    source: 'upload',
     metadata: cleanMetadata
   });
 
