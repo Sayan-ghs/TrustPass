@@ -15,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { api, USE_MOCK } from '../lib/api';
+import { connectSocket, joinPassRoom } from '../lib/socket';
 import { decryptToText, shortHash, unwrapKey } from '../crypto';
 import type {
   CheckInEntry,
@@ -71,6 +72,11 @@ export const Scan: React.FC<ScanProps> = ({
   const [note, setNote] = useState('');
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [reviewedSelfDeclared, setReviewedSelfDeclared] = useState(false);
+  const [accessRequests, setAccessRequests] = useState<
+    Record<string, { id: string; status: 'pending' | 'granted' | 'denied'; requestedAt: string }>
+  >({});
+  const [requestingDocType, setRequestingDocType] = useState<string | null>(null);
+  const [inspectedDocType, setInspectedDocType] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedEventId && events[0]?.id) {
@@ -89,6 +95,77 @@ export const Scan: React.FC<ScanProps> = ({
   useEffect(() => {
     void refreshAvailablePasses();
   }, []);
+
+  // Live socket subscription for document access grant/deny updates on the currently unlocked pass
+  useEffect(() => {
+    if (USE_MOCK || !result?.pass?.id) return;
+    const socket = connectSocket();
+    if (!socket) return;
+
+    void joinPassRoom(socket, result.pass.id).catch(() => {});
+
+    socket.on(
+      'access:granted',
+      (payload: { requestId?: string; passId?: string; documentType?: string; respondedAt?: string }) => {
+        if (payload.passId === result.pass.id && payload.documentType) {
+          setAccessRequests((prev) => ({
+            ...prev,
+            [payload.documentType!]: {
+              id: payload.requestId || prev[payload.documentType!]?.id || '',
+              status: 'granted',
+              requestedAt: payload.respondedAt || new Date().toISOString(),
+            },
+          }));
+          toast.success(`Student granted access to ${payload.documentType}`);
+        }
+      }
+    );
+
+    socket.on(
+      'access:denied',
+      (payload: { requestId?: string; passId?: string; documentType?: string; respondedAt?: string }) => {
+        if (payload.passId === result.pass.id && payload.documentType) {
+          setAccessRequests((prev) => ({
+            ...prev,
+            [payload.documentType!]: {
+              id: payload.requestId || prev[payload.documentType!]?.id || '',
+              status: 'denied',
+              requestedAt: payload.respondedAt || new Date().toISOString(),
+            },
+          }));
+          toast.error(`Student denied access to ${payload.documentType}`);
+        }
+      }
+    );
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [result?.pass?.id]);
+
+  const handleRequestAccess = async (docType: string) => {
+    if (!result?.pass?.id) return;
+    setRequestingDocType(docType);
+    try {
+      const res = await api.requestDocumentAccess(result.pass.id, docType);
+      if (res.success && res.data?.request) {
+        setAccessRequests((prev) => ({
+          ...prev,
+          [docType]: {
+            id: res.data!.request.id,
+            status: res.data!.request.status,
+            requestedAt: res.data!.request.requestedAt,
+          },
+        }));
+        toast.success(`Requested student consent for ${docType}`);
+      }
+    } catch (err: any) {
+      const msg = err?.response?.data?.error;
+      toast.error(msg || (err instanceof Error ? err.message : 'Could not request access'));
+    } finally {
+      setRequestingDocType(null);
+    }
+  };
 
   const runVerification = async (
     targetCode: string,
@@ -116,6 +193,8 @@ export const Scan: React.FC<ScanProps> = ({
       }
 
       setResult(res.data);
+      setAccessRequests(res.data.accessRequests || {});
+      setInspectedDocType(null);
       if (simulateTamperFlag) {
         setTamperShakeKey((k) => k + 1);
       }
@@ -146,8 +225,11 @@ export const Scan: React.FC<ScanProps> = ({
           }
           setDecryptedDocs(unlocked);
         } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
           setDecryptError(
-            err instanceof Error ? err.message : 'Incorrect PIN — documents remain encrypted'
+            msg.toLowerCase().includes('incorrect') || msg.toLowerCase().includes('pin')
+              ? 'Incorrect PIN — documents remain encrypted'
+              : 'Incorrect PIN — could not unwrap pass key'
           );
         }
       }
@@ -315,7 +397,7 @@ export const Scan: React.FC<ScanProps> = ({
                 type="password"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
-                placeholder="2468"
+                placeholder="Ask candidate for PIN"
                 className="w-full h-11 px-3 rounded-[10px] bg-black/60 border border-white/15 font-mono text-sm tracking-widest text-white tabular focus:border-amber focus:outline-none"
               />
             </div>
@@ -505,23 +587,71 @@ export const Scan: React.FC<ScanProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="space-y-2">
                     {result.pass.docCiphertexts.map((doc) => {
                       const isGov = doc.trustLevel === 'issuer_verified';
+                      const reqState = accessRequests[doc.type]?.status;
                       return (
-                        <span
+                        <div
                           key={doc.docId}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
-                            isGov
-                              ? 'bg-mint/10 border-mint/40 text-mint'
-                              : 'bg-amber/10 border-amber/40 text-amber'
-                          }`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/35 border border-white/8 px-3 py-2"
                         >
-                          <span>{doc.title}</span>
-                          <span className="font-mono text-[9px] uppercase tracking-wider opacity-85">
-                            · {isGov ? 'Government verified' : 'Self declared'}
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
+                              isGov
+                                ? 'bg-mint/10 border-mint/40 text-mint'
+                                : 'bg-amber/10 border-amber/40 text-amber'
+                            }`}
+                          >
+                            <span>{doc.title}</span>
+                            <span className="font-mono text-[9px] uppercase tracking-wider opacity-85">
+                              · {isGov ? 'Government verified' : 'Self declared'}
+                            </span>
                           </span>
-                        </span>
+
+                          <div className="flex items-center gap-2">
+                            {reqState === 'pending' ? (
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-amber px-2.5 py-1 rounded-full bg-amber/10 border border-amber/30">
+                                Pending student response…
+                              </span>
+                            ) : reqState === 'granted' ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setInspectedDocType((cur) => (cur === doc.type ? null : doc.type))
+                                }
+                                className="font-mono text-[10px] uppercase tracking-wider text-ink bg-mint px-2.5 py-1 rounded-full font-semibold cursor-pointer"
+                              >
+                                {inspectedDocType === doc.type ? 'Hide detail' : 'Granted — View'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={requestingDocType === doc.type}
+                                onClick={() => void handleRequestAccess(doc.type)}
+                                className="font-mono text-[10px] uppercase tracking-wider text-white/85 hover:text-amber border border-white/20 hover:border-amber px-2.5 py-1 rounded-full cursor-pointer disabled:opacity-50"
+                              >
+                                {requestingDocType === doc.type
+                                  ? 'Requesting…'
+                                  : reqState === 'denied'
+                                    ? 'Denied · Request again'
+                                    : 'Request'}
+                              </button>
+                            )}
+                          </div>
+
+                          {inspectedDocType === doc.type && reqState === 'granted' && (
+                            <div className="w-full mt-1 pt-2 border-t border-white/10 text-[11px] text-white/80 font-mono space-y-0.5">
+                              <p>Document type: {doc.type}</p>
+                              <p>SHA-256: {doc.sha256 || 'Committed in Merkle root'}</p>
+                              <p>
+                                Decrypted preview:{' '}
+                                {decryptedDocs.find((d) => d.docId === doc.docId)?.previewSummary ||
+                                  'Enter Candidate PIN above to decrypt full payload in memory'}
+                              </p>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>

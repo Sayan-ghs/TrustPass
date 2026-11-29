@@ -18,6 +18,9 @@ const StudentApp = React.lazy(() =>
 const OrganizerApp = React.lazy(() =>
   import('./organizer/OrganizerApp').then((m) => ({ default: m.OrganizerApp }))
 );
+const VaultPage = React.lazy(() =>
+  import('./pages/VaultPage').then((m) => ({ default: m.VaultPage }))
+);
 
 function RouteFallback() {
   return (
@@ -69,6 +72,14 @@ export const AppRouter: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={['candidate']} signInPath="/student/signin">
                 <StudentApp />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/vault"
+            element={
+              <ProtectedRoute allowedRoles={['candidate']} signInPath="/student/signin">
+                <VaultPage />
               </ProtectedRoute>
             }
           />

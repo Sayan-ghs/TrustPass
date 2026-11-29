@@ -72,7 +72,32 @@ export async function createEvent(req, res) {
 
 export async function listEvents(req, res) {
   // FIX: Scope verifier event list to events they own or are assigned to,
-  // preventing 403 errors when OrganizerApp fetches check-ins for evList[0].
+  // and scope candidate event list strictly to events they have explicitly joined via Room ID.
+  if (req.user?.role === 'candidate') {
+    const participations = await EventParticipant.find({ userId: req.user._id })
+      .sort({ joinedAt: -1 })
+      .lean();
+    if (participations.length === 0) {
+      return sendSuccess(res, { events: [] });
+    }
+    const statusByEventId = new Map(
+      participations.map((p) => [p.eventId.toString(), { status: p.status, joinedAt: p.joinedAt }])
+    );
+    const eventIds = participations.map((p) => p.eventId);
+    const events = await Event.find({ _id: { $in: eventIds }, status: 'active' })
+      .select('name roomId orgId date requiredDocs verifierIds status')
+      .sort({ date: 1 })
+      .lean();
+
+    return sendSuccess(res, {
+      events: events.map((ev) => ({
+        ...ev,
+        participantStatus: statusByEventId.get(ev._id.toString())?.status || 'joined',
+        joinedAt: statusByEventId.get(ev._id.toString())?.joinedAt || null
+      }))
+    });
+  }
+
   const filter = req.user?.role === 'verifier'
     ? { status: 'active', $or: [{ orgId: req.user._id }, { verifierIds: req.user._id }] }
     : { status: 'active' };

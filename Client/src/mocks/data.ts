@@ -41,14 +41,21 @@ export const DOCUMENT_CATALOG: Array<{
 }> = [
   { type: 'aadhaar', label: 'Aadhaar Card', defaultIssuer: 'UIDAI DigiLocker', trustLevel: 'issuer_verified', color: 'slate' },
   { type: 'pan', label: 'PAN Card', defaultIssuer: 'Income Tax Dept', trustLevel: 'issuer_verified', color: 'teal' },
-  { type: 'class_10', label: 'Class 10 Marksheet', defaultIssuer: 'CBSE Academic Repo', trustLevel: 'issuer_verified', color: 'sage' },
-  { type: 'class_12', label: 'Class 12 Marksheet', defaultIssuer: 'CBSE Academic Repo', trustLevel: 'issuer_verified', color: 'violet' },
-  { type: 'degree_transcript', label: 'Semester 7 Transcript', defaultIssuer: 'NIT Academic Cell', trustLevel: 'issuer_verified', color: 'graphite' },
-  { type: 'passport_photo', label: 'Passport Photo', defaultIssuer: 'Self uploaded', trustLevel: 'self_declared', color: 'rust' },
+  { type: 'marksheet_10', label: 'Class 10 Marksheet', defaultIssuer: 'CBSE Academic Repo', trustLevel: 'issuer_verified', color: 'sage' },
+  { type: 'marksheet_12', label: 'Class 12 Marksheet', defaultIssuer: 'CBSE Academic Repo', trustLevel: 'issuer_verified', color: 'violet' },
+  { type: 'degree_certificate', label: 'Degree / Semester Transcript', defaultIssuer: 'NIT Academic Cell', trustLevel: 'issuer_verified', color: 'graphite' },
+  { type: 'photo', label: 'Passport Photo', defaultIssuer: 'Self uploaded', trustLevel: 'self_declared', color: 'rust' },
+  { type: 'passport', label: 'Passport', defaultIssuer: 'MEA India', trustLevel: 'issuer_verified', color: 'slate' },
+  { type: 'driving_license', label: 'Driving Licence', defaultIssuer: 'MoRTH DigiLocker', trustLevel: 'issuer_verified', color: 'teal' },
   { type: 'call_letter', label: 'Drive Call Letter', defaultIssuer: 'Placement Cell', trustLevel: 'issuer_verified', color: 'mustard' },
   { type: 'resume', label: 'Verified Resume', defaultIssuer: 'Self uploaded', trustLevel: 'self_declared', color: 'rose' },
-  { type: 'college_id', label: 'Institute ID Card', defaultIssuer: 'Registrar Office', trustLevel: 'issuer_verified', color: 'slate' },
-  { type: 'noc_letter', label: 'Internship NOC', defaultIssuer: 'Dept. Head', trustLevel: 'self_declared', color: 'sage' },
+  { type: 'admit_card', label: 'Admit Card', defaultIssuer: 'Exam Board', trustLevel: 'self_declared', color: 'mustard' },
+  { type: 'bonafide', label: 'Bonafide Certificate', defaultIssuer: 'Institution Head', trustLevel: 'self_declared', color: 'sage' },
+  { type: 'domicile', label: 'Domicile Certificate', defaultIssuer: 'State Revenue Dept', trustLevel: 'self_declared', color: 'violet' },
+  { type: 'medical', label: 'Medical Fitness Certificate', defaultIssuer: 'Medical Officer', trustLevel: 'self_declared', color: 'rose' },
+  { type: 'ncc_certificate', label: 'NCC Certificate', defaultIssuer: 'NCC Directorate', trustLevel: 'self_declared', color: 'sage' },
+  { type: 'experience_certificate', label: 'Experience Certificate', defaultIssuer: 'Employer', trustLevel: 'self_declared', color: 'graphite' },
+  { type: 'other', label: 'Other Document', defaultIssuer: 'Self uploaded', trustLevel: 'self_declared', color: 'slate' },
 ];
 
 const INITIAL_EVENTS: EventItem[] = [

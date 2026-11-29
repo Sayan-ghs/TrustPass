@@ -1,11 +1,13 @@
 import axios from 'axios';
 import type {
   ApiResponse,
+  AppNotification,
   AuditEntry,
   CheckInEntry,
   DecisionStatus,
   DigilockerImportItem,
   DigilockerIssuedDoc,
+  EventHistoryItem,
   EventItem,
   EventReadiness,
   EventRequirement,
@@ -14,6 +16,7 @@ import type {
   PassArtifact,
   PassDocumentPayload,
   ReadinessItem,
+  StudentAccessRequest,
   User,
   UserRole,
   VaultDocument,
@@ -338,6 +341,9 @@ export const api = {
           // metadata.holderName → name, sizeBytes → fileSizeKB
           ...(payload.metadata.holderName !== undefined && { name: payload.metadata.holderName }),
           ...(payload.sizeBytes !== undefined && { fileSizeKB: Math.round(payload.sizeBytes / 1024) }),
+          ...((payload.metadata as any).dob ? { dob: (payload.metadata as any).dob } : {}),
+          ...((payload.metadata as any).issuedOn ? { issuedOn: (payload.metadata as any).issuedOn } : {}),
+          ...((payload.metadata as any).expiresOn ? { expiresOn: (payload.metadata as any).expiresOn } : {}),
         },
       };
       const { data } = await http.post('/api/vault/docs', serverPayload);
@@ -391,14 +397,16 @@ export const api = {
     return { success: true, data: doc };
   },
 
-  async deleteVaultDoc(docId: string): Promise<ApiResponse<{ deletedId: string }>> {
+  async deleteVaultDoc(docId: string, remainingLeaves?: string[]): Promise<ApiResponse<{ deletedId: string }>> {
     if (!USE_MOCK) {
-      // Server requires updateVaultSchema in body: { merkleRoot, leaves }
-      // Recalculate or send current empty/fallback state so schema passes
-      const store = await loadMockStore();
-      const remaining = store.vault.filter((d) => d.id !== docId);
-      const leaves = remaining.map((d) => d.sha256);
-      const merkle = await buildMerkle(leaves.length ? leaves : ['0000000000000000000000000000000000000000000000000000000000000000']);
+      let leaves = remainingLeaves;
+      if (!leaves) {
+        const vaultRes = await this.getVault();
+        leaves = (vaultRes.data || []).filter((d) => d.id !== docId).map((d) => d.sha256);
+      }
+      const merkle = await buildMerkle(
+        leaves.length ? leaves : ['0000000000000000000000000000000000000000000000000000000000000000']
+      );
       const { data } = await http.delete(`/api/vault/docs/${docId}`, {
         data: {
           merkleRoot: merkle.root,
@@ -706,6 +714,7 @@ export const api = {
           checks,
           allClear: checks.every((c) => c.status !== 'fail'),
           tamperedDocId,
+          accessRequests: s.accessRequests || {},
         },
       };
     }
@@ -1069,5 +1078,50 @@ export const api = {
       return data;
     }
     return { success: true, data: { eventId, status: 'joined' } };
+  },
+
+  async requestDocumentAccess(
+    passId: string,
+    docType: string
+  ): Promise<ApiResponse<{ request: { id: string; passId: string; documentType: string; status: 'pending' | 'granted' | 'denied'; requestedAt: string } }>> {
+    const { data } = await http.post(`/api/verify/${passId}/documents/${encodeURIComponent(docType)}/request`);
+    return data;
+  },
+
+  async getMyAccessRequests(): Promise<ApiResponse<{ requests: StudentAccessRequest[] }>> {
+    if (!USE_MOCK) {
+      const { data } = await http.get('/api/students/me/access-requests');
+      return data;
+    }
+    return { success: true, data: { requests: [] } };
+  },
+
+  async respondAccessRequest(
+    requestId: string,
+    grant: boolean
+  ): Promise<ApiResponse<{ request: { id: string; status: string; respondedAt: string } }>> {
+    const { data } = await http.post(`/api/students/me/access-requests/${requestId}/respond`, { grant });
+    return data;
+  },
+
+  async getMyNotifications(): Promise<ApiResponse<{ notifications: AppNotification[] }>> {
+    if (!USE_MOCK) {
+      const { data } = await http.get('/api/students/me/notifications');
+      return data;
+    }
+    return { success: true, data: { notifications: [] } };
+  },
+
+  async markNotificationRead(id: string): Promise<ApiResponse<{ id: string; read: boolean }>> {
+    const { data } = await http.post(`/api/students/me/notifications/${id}/read`);
+    return data;
+  },
+
+  async getMyEventHistory(): Promise<ApiResponse<{ history: EventHistoryItem[] }>> {
+    if (!USE_MOCK) {
+      const { data } = await http.get('/api/students/me/history');
+      return data;
+    }
+    return { success: true, data: { history: [] } };
   },
 };

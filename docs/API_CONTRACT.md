@@ -76,9 +76,19 @@ On error, `success` is `false`, `data` is `null`, and `error` is a human-readabl
 ---
 
 ## Verification & Audit (`/api/verify`, `/api/audit`) — `verifier`, `admin`
-- `GET /api/verify/:passIdOrShortCode` — accepts 24-hex ObjectId or 6-digit `shortCode` → `{ passId, shortCode, userId, eventId, merkleRoot, proofs, docCiphertexts, wrappedPassKey, salt, publicKey, signature, expiresAt, documents, event }`
-- `POST /api/verify/:passIdOrShortCode/decision` — body `{ decision: "approved"|"flagged"|"rejected", flags: string[], note: string }` → `{ checkin }` (201)
+- `GET /api/verify/:passIdOrShortCode` — accepts 24-hex ObjectId or 6-digit `shortCode` → `{ passId, shortCode, userId, candidateName, candidateVerificationStatus, merkleRoot, proofs, docCiphertexts, wrappedPassKey, salt, publicKey, signature, expiresAt, documents, accessRequests, event }`
+- `POST /api/verify/:passIdOrShortCode/decision` — body `{ decision: "approved"|"flagged"|"rejected", flags: string[], note: string }` → `{ checkin }` (201; also updates `EventParticipant` and creates an `event_approved` notification when approved)
+- `POST /api/verify/:passIdOrShortCode/documents/:docType/request` — rate limit 20/min → `{ request }` (201; emits `access:requested` to `pass:<passId>` and `user:<userId>`)
 - `GET /api/audit` → `{ entries }`
+
+---
+
+## Student Requests, Notifications & History (`/api/students`) — `candidate` only
+- `GET /api/students/me/access-requests` → `{ requests }` (pending `DocumentAccessRequest`s)
+- `POST /api/students/me/access-requests/:id/respond` — body `{ grant: boolean }` → `{ request }` (emits `access:granted` or `access:denied` to `pass:<passId>`)
+- `GET /api/students/me/notifications` → `{ notifications }`
+- `POST /api/students/me/notifications/:id/read` → `{ id, read: true }`
+- `GET /api/students/me/history` → `{ history }` (`EventParticipant` records with status)
 
 ---
 

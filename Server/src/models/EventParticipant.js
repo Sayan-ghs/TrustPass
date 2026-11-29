@@ -8,7 +8,7 @@ const eventParticipantSchema = new mongoose.Schema(
     joinedAt: { type: Date, default: Date.now, required: true },
     status: {
       type: String,
-      enum: ['joined', 'ready', 'pass_generated'],
+      enum: ['joined', 'ready', 'pass_generated', 'approved', 'flagged', 'rejected'],
       default: 'joined'
     }
   },

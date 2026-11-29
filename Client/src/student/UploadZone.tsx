@@ -12,6 +12,8 @@ import {
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
 import { CallLetterScanner } from '../components/CallLetterScanner';
+import { DocumentCardFactory } from '../components/documentCards/DocumentCardFactory';
+import type { DocCardValues } from '../components/documentCards/AadhaarCardMock';
 import { buildMerkle, encrypt, generatePassKey, hash, shortHash } from '../crypto';
 import { DOCUMENT_CATALOG } from '../mocks/data';
 import type { EventRequirement, ParsedCallLetterDoc, VaultDocument } from '../types';
@@ -70,6 +72,14 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
     requiredDocs: EventRequirement[];
   } | null>(null);
   const [visibleParsedCount, setVisibleParsedCount] = useState(0);
+  const [cardValues, setCardValues] = useState<DocCardValues>({
+    name: holderName,
+    dob: '',
+    idNumber: '',
+    issuedOn: '',
+    expiresOn: '',
+    notes: '',
+  });
   const timerRef = useRef<number | null>(null);
 
   const processFile = async (file: File) => {
@@ -134,8 +144,8 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         sizeBytes: file.size || 192000,
         trustLevel: isIssuerVerified ? 'issuer_verified' : 'self_declared',
         metadata: {
-          holderName,
-          idNumber: `TP-${digest.slice(0, 6).toUpperCase()}`,
+          holderName: cardValues.name?.trim() || holderName,
+          idNumber: cardValues.idNumber?.trim() || `TP-${digest.slice(0, 6).toUpperCase()}`,
           issuer: isIssuerVerified ? catalog?.defaultIssuer || 'Issuer Signed' : 'Self uploaded',
           issueDate: new Date().toLocaleDateString('en-GB', {
             day: '2-digit',
@@ -144,7 +154,10 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
           }),
           fileName: file.name,
           mimeType: file.type || 'application/pdf',
-          previewSummary: `Encrypted on device · ${Math.max(1, Math.round(file.size / 1024))} KB`,
+          previewSummary: cardValues.notes?.trim() || `Encrypted on device · ${Math.max(1, Math.round(file.size / 1024))} KB`,
+          ...(cardValues.dob ? { dob: cardValues.dob } : {}),
+          ...(cardValues.issuedOn ? { issuedOn: cardValues.issuedOn } : {}),
+          ...(cardValues.expiresOn ? { expiresOn: cardValues.expiresOn } : {}),
         },
       });
 
@@ -240,6 +253,14 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         />
       ) : (
       <>
+      <DocumentCardFactory
+        docType={selectedDocType}
+        mode="edit"
+        verified={false}
+        values={cardValues}
+        onChange={(patch) => setCardValues((prev) => ({ ...prev, ...patch }))}
+      />
+
       {/* Dashed drop & capture zone */}
       <div
         onDragOver={(e) => {

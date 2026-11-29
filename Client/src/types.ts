@@ -172,6 +172,41 @@ export interface VerificationResult {
   checks: VerificationCheck[];
   allClear: boolean;
   tamperedDocId?: string | null;
+  accessRequests?: Record<
+    string,
+    { id: string; status: 'pending' | 'granted' | 'denied'; requestedAt: string; respondedAt?: string | null }
+  >;
+}
+
+export interface StudentAccessRequest {
+  id: string;
+  passId: string;
+  eventId: string;
+  eventName: string;
+  documentType: string;
+  organizerName: string;
+  status: 'pending' | 'granted' | 'denied';
+  requestedAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  type: 'event_approved' | 'access_requested';
+  eventId?: string;
+  eventName: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface EventHistoryItem {
+  id: string;
+  eventId: string;
+  eventName: string;
+  eventDate: string;
+  roomId?: string;
+  status: string;
+  joinedAt: string;
 }
 
 export type DecisionStatus = 'approved' | 'flagged' | 'rejected';

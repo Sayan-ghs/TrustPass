@@ -13,6 +13,7 @@ import { api } from '../lib/api';
 import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import type {
+  EventHistoryItem,
   EventItem,
   EventReadiness,
   ParsedCallLetterDoc,
@@ -30,6 +31,7 @@ import { OnboardingModal } from './OnboardingModal';
 import { JoinEventCard } from './JoinEventCard';
 import { VerificationBadge } from '../components/VerificationBadge';
 import { AccountMenu } from '../components/AccountMenu';
+import { StudentNotificationsBell } from '../components/StudentNotificationsBell';
 
 function getGreeting(): string {
   const hr = new Date().getHours();
@@ -54,7 +56,7 @@ export const StudentApp: React.FC = () => {
   const [passes, setPasses] = useState<PassArtifact[]>([]);
   const [eventExpanded, setEventExpanded] = useState(true);
   const [passSheetOpen, setPassSheetOpen] = useState(false);
-  const [selectedDocType, setSelectedDocType] = useState('college_id');
+  const [selectedDocType, setSelectedDocType] = useState('aadhaar');
   const [callLetterMode, setCallLetterMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -63,6 +65,7 @@ export const StudentApp: React.FC = () => {
   const [digilockerConnecting, setDigilockerConnecting] = useState(false);
   const [verificationInfo, setVerificationInfo] = useState<VerificationStatusInfo | null>(null);
   const [onboardingDismissedLocal, setOnboardingDismissedLocal] = useState(false);
+  const [eventHistory, setEventHistory] = useState<EventHistoryItem[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -81,13 +84,16 @@ export const StudentApp: React.FC = () => {
       setVault(vaultRes.data || []);
       setPasses(passRes.data || []);
 
-      const targetId = preferredEventId || selectedEventId || evList[0]?.id || '';
+      const targetId = preferredEventId || (evList.some((e) => e.id === selectedEventId) ? selectedEventId : evList[0]?.id) || '';
       if (targetId) {
         setSelectedEventId(targetId);
         const readyRes = await api.getEventReadiness(targetId);
         if (readyRes.success && readyRes.data) {
           setReadiness(readyRes.data);
         }
+      } else {
+        setSelectedEventId('');
+        setReadiness(null);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Unable to reach server (retrying may help)');
@@ -107,9 +113,21 @@ export const StudentApp: React.FC = () => {
     }
   }, []);
 
+  const refreshHistory = useCallback(async () => {
+    try {
+      const r = await api.getMyEventHistory();
+      if (r.success && r.data) {
+        setEventHistory(r.data.history || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     void loadAll();
     void refreshVerification();
+    void refreshHistory();
     api
       .getDigilockerConfig()
       .then((r) => {
@@ -203,11 +221,13 @@ export const StudentApp: React.FC = () => {
   };
 
   const handleDeleteDoc = async (docId: string) => {
-    const res = await api.deleteVaultDoc(docId);
+    const remainingLeaves = vault.filter((d) => d.id !== docId).map((d) => d.sha256);
+    const res = await api.deleteVaultDoc(docId, remainingLeaves);
     if (res.success) {
       setVault((prev) => prev.filter((d) => d.id !== docId));
       toast.success('Document removed from vault');
       void refreshReadiness(selectedEventId);
+      void refreshVerification();
     }
   };
 
@@ -325,6 +345,8 @@ export const StudentApp: React.FC = () => {
             <span>My Passes ({activePassCount})</span>
           </button>
 
+          <StudentNotificationsBell onEventApproved={() => void refreshHistory()} />
+
           <AccountMenu variant="light" />
         </div>
       </header>
@@ -398,8 +420,9 @@ export const StudentApp: React.FC = () => {
               </p>
             </div>
 
-            {/* Join Event by Room ID */}
+            {/* Join Event by Room ID (shows empty state if no joined events yet) */}
             <JoinEventCard
+              hasJoinedEvents={events.length > 0}
               onJoined={(joinedEvent) => {
                 setEvents((prev) => [
                   joinedEvent,
@@ -562,6 +585,45 @@ export const StudentApp: React.FC = () => {
               </div>
               <DocGrid docs={vault} onDelete={handleDeleteDoc} />
             </div>
+
+            {/* Your Events History */}
+            {eventHistory.length > 0 && (
+              <div className="backdrop-blur-2xl bg-white/50 border border-white/70 rounded-[24px] p-5 space-y-3">
+                <h2 className="text-sm font-semibold text-slate-900">Your events</h2>
+                <div className="divide-y divide-slate-900/8">
+                  {eventHistory.map((item) => (
+                    <div key={item.id} className="py-2 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900 truncate">{item.eventName}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {item.eventDate
+                            ? new Date(item.eventDate).toLocaleDateString('en-GB', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : ''}
+                          {item.roomId ? ` · Room ${item.roomId}` : ''}
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] uppercase tracking-wider font-semibold ${
+                          item.status === 'approved'
+                            ? 'bg-emerald-500/20 text-emerald-800'
+                            : item.status === 'rejected'
+                              ? 'bg-rose-500/15 text-rose-700'
+                              : item.status === 'flagged'
+                                ? 'bg-amber-500/20 text-amber-800'
+                                : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {item.status.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </aside>
         </div>
       </main>

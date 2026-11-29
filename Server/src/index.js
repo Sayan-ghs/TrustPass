@@ -11,6 +11,7 @@ import authRoutes from './routes/auth.js';
 import auditRoutes from './routes/audit.js'; // FIX: Added missing /api/audit route
 import digilockerRoutes from './routes/digilocker.js'; // FEATURE: DigiLocker OAuth2 + PKCE routes
 import usersRoutes from './routes/users.js'; // FEATURE: User verification status & onboarding routes
+import studentsRoutes from './routes/students.js'; // FEATURE: Student access-request queue, notifications & history
 import eventsRoutes from './routes/events.js';
 import issuerRoutes from './routes/issuer.js';
 import passesRoutes from './routes/passes.js';
@@ -71,6 +72,7 @@ app.use('/api/verify', verifyRoutes);
 app.use('/api/audit', auditRoutes); // FIX: Mount the new audit route so GET /api/audit returns data instead of 404
 app.use('/api/digilocker', digilockerRoutes); // FEATURE: DigiLocker routes
 app.use('/api/users', usersRoutes); // FEATURE: User verification & onboarding routes
+app.use('/api/students', studentsRoutes); // FEATURE: Student access-request queue, notifications & history
 app.use(notFoundHandler);
 app.use(errorHandler);
 

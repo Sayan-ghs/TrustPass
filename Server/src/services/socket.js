@@ -51,6 +51,11 @@ export function initializeSocket(httpServer, corsOptions) {
   });
 
   io.on('connection', (socket) => {
+    // FEATURE: Join personal user room for live access-request and approval notifications.
+    if (socket.data.user?.id) {
+      socket.join(`user:${socket.data.user.id}`);
+    }
+
     socket.on('join:event', async (payload, callback) => {
       try {
         const eventId = payload?.eventId;

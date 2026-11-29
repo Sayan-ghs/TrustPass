@@ -29,9 +29,9 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
   const [requiredDocs, setRequiredDocs] = useState<EventRequirement[]>([
     { type: 'aadhaar', label: 'Aadhaar Card', mandatory: true, issuerPreferred: true },
     { type: 'pan', label: 'PAN Card', mandatory: true, issuerPreferred: true },
-    { type: 'class_10', label: 'Class 10 Marksheet', mandatory: true, issuerPreferred: true },
-    { type: 'class_12', label: 'Class 12 Marksheet', mandatory: true, issuerPreferred: true },
-    { type: 'passport_photo', label: 'Passport Photo', mandatory: true, issuerPreferred: false },
+    { type: 'marksheet_10', label: 'Class 10 Marksheet', mandatory: true, issuerPreferred: true },
+    { type: 'marksheet_12', label: 'Class 12 Marksheet', mandatory: true, issuerPreferred: true },
+    { type: 'photo', label: 'Passport Photo', mandatory: true, issuerPreferred: false },
   ]);
   const [parsing, setParsing] = useState(false);
   const [submitting, setSubmitting] = useState(false);

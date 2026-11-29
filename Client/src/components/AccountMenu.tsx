@@ -59,7 +59,7 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   const displayName = user.name?.trim() || user.email || 'Account';
   const initials = getInitials(user.name, user.email);
   const isCandidate = user.role === 'candidate';
-  const dashboardPath = isCandidate ? '/student' : '/organizer';
+  const dashboardPath = isCandidate ? '/vault' : '/organizer';
 
   return (
     <div ref={menuRef} className="relative">

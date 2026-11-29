@@ -5,10 +5,14 @@ import { api } from '../lib/api';
 import type { EventItem } from '../types';
 
 interface JoinEventCardProps {
+  hasJoinedEvents?: boolean;
   onJoined: (event: EventItem) => void;
 }
 
-export const JoinEventCard: React.FC<JoinEventCardProps> = ({ onJoined }) => {
+export const JoinEventCard: React.FC<JoinEventCardProps> = ({
+  hasJoinedEvents = false,
+  onJoined,
+}) => {
   const [roomInput, setRoomInput] = useState('');
   const [lookingUp, setLookingUp] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -61,9 +65,9 @@ export const JoinEventCard: React.FC<JoinEventCardProps> = ({ onJoined }) => {
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-slate-700 font-semibold">
           <Key size={14} className="text-emerald-700" />
-          Join an event
+          {hasJoinedEvents ? 'Join another event' : "You haven't joined an event yet"}
         </span>
-        <span className="text-[11px] text-slate-500">Enter organizer Room ID</span>
+        <span className="text-[11px] text-slate-500">Enter event code</span>
       </div>
 
       <form onSubmit={handleLookup} className="flex items-center gap-2">
@@ -71,7 +75,7 @@ export const JoinEventCard: React.FC<JoinEventCardProps> = ({ onJoined }) => {
           type="text"
           value={roomInput}
           onChange={(e) => setRoomInput(e.target.value.toUpperCase())}
-          placeholder="e.g. K7M9P2"
+          placeholder="Enter event code (e.g. K7M9P2)"
           maxLength={12}
           className="flex-1 h-10 px-3.5 rounded-full bg-white/80 border border-slate-900/12 font-mono text-xs uppercase tracking-widest text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
         />

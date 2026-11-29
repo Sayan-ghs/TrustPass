@@ -431,6 +431,9 @@ export const PassSheet: React.FC<PassSheetProps> = ({
                       {pin.length}/6 digits
                     </span>
                   </div>
+                  <p className="text-[11px] text-slate-600 mb-2">
+                    You&apos;ll need to tell this PIN to the person checking you in.
+                  </p>
 
                   <div className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-2xl bg-white border border-slate-900/10 mb-3">
                     {Array.from({ length: 6 }).map((_, idx) => {

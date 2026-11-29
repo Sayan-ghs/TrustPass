@@ -33,8 +33,12 @@
    - Confirm the checklist separates **Already in your vault** (tagged **Government verified** or **Self declared**) from **You still need to add**, without asking to reconnect DigiLocker.
    - Upload any missing docs, open **My Passes**, enter a 4–6 digit PIN, and generate the QR pass.
 5. **Organizer Scan, Trust Tags, Decision & Audit**
-   - On `/organizer` → `SCAN` tab, enter the 6-digit `shortCode` (and PIN to decrypt), click Verify.
-   - Confirm each committed document is tagged **Government verified** or **Self declared**. Check the review acknowledgement if any doc is self-declared, then click **Approve** / **Flag** / **Reject**.
+   - On `/organizer` → `SCAN` tab, enter the 6-digit `shortCode` and the **Candidate PIN** set by the student, click Verify.
+   - Confirm each committed document is tagged **Government verified** or **Self declared**.
+   - Click **Request** on a document row → verify the student sees a live bell notification, clicks **Grant**, and the organizer's row switches to **Granted — View** without refreshing.
+   - Check the review acknowledgement if any doc is self-declared, then click **Approve** → verify the student receives the congratulations notification and sees the event as `approved` under **Your events** history.
+6. **Personal Vault (`/vault`) & Document Card Templates**
+   - Click your avatar → **Open vault** to open `/vault` and confirm all uploaded and DigiLocker-imported documents render with their type-specific card templates (Aadhaar, PAN, Marksheet, Photo, Generic) and delete support.
 
 ## API Diagnostic Script
 Run against local or deployed server:
