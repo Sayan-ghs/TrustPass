@@ -47,11 +47,11 @@ export async function extractCallLetter(buffer, mimeType) {
   const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
   const base64Data = buffer.toString('base64');
 
-  const execute = () =>
+  const runModel = (modelName, includeThinking) =>
     callWithTimeout(
       () =>
         ai.models.generateContent({
-          model: env.GEMINI_MODEL,
+          model: modelName,
           contents: [
             {
               role: 'user',
@@ -70,9 +70,9 @@ export async function extractCallLetter(buffer, mimeType) {
           ],
           config: {
             systemInstruction: CALL_LETTER_SYSTEM_PROMPT,
-            thinkingConfig: {
-              thinkingLevel: env.GEMINI_REASONING_LEVEL
-            },
+            ...(includeThinking
+              ? { thinkingConfig: { thinkingLevel: env.GEMINI_REASONING_LEVEL } }
+              : {}),
             responseMimeType: 'application/json',
             responseSchema: CALL_LETTER_RESPONSE_SCHEMA
           }
@@ -82,13 +82,23 @@ export async function extractCallLetter(buffer, mimeType) {
 
   let response;
   try {
-    response = await execute();
+    response = await runModel(env.GEMINI_MODEL, true);
   } catch (firstErr) {
-    if (!isRetryableError(firstErr)) {
+    const status = firstErr?.status ?? firstErr?.httpStatusCode;
+    const msg = String(firstErr?.message || '').toLowerCase();
+    if (status === 404 || msg.includes('not found') || msg.includes('not supported')) {
+      // FIX: Fallback to gemini-2.5-flash if gemini-4-hydrogen is unavailable on the API key tier,
+      // or retry without thinkingConfig if thinkingLevel is unsupported.
+      const fallbackModel = env.GEMINI_MODEL === 'gemini-4-hydrogen' ? 'gemini-2.5-flash' : env.GEMINI_MODEL;
+      response = await runModel(fallbackModel, false);
+    } else if (status === 400 && msg.includes('thinking')) {
+      response = await runModel(env.GEMINI_MODEL, false);
+    } else if (isRetryableError(firstErr)) {
+      await sleep(1000);
+      response = await runModel(env.GEMINI_MODEL, true);
+    } else {
       throw firstErr;
     }
-    await sleep(1000);
-    response = await execute();
   }
 
   const text = response?.text;

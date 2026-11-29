@@ -57,6 +57,8 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
 
   const preprocessed = await preprocessCallLetter(rawBuffer, detectedMime);
 
+  let geminiFailureReason = null;
+
   // 1. Primary extraction: Gemini 4 Hydrogen
   try {
     const rawModelOutput = await extractCallLetter(preprocessed.buffer, preprocessed.mimeType);
@@ -93,7 +95,10 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
     return result;
   } catch (err) {
     // Never log file contents or extracted text — log only the high-level error code/message
-    console.warn(`Call-letter Gemini extraction unavailable (${err?.code || err?.message || 'error'}); falling back`);
+    geminiFailureReason = err?.code === 'NO_API_KEY'
+      ? 'GEMINI_API_KEY is not configured on the server.'
+      : `AI extraction error (${err?.status || err?.code || err?.message || 'unknown'})`;
+    console.warn(`Call-letter Gemini extraction unavailable (${geminiFailureReason}); falling back`);
   }
 
   // 2. Fallback 1 (images only): tesseract.js OCR (eng+hin+ben) + multilingual keyword matcher
@@ -130,6 +135,7 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
     requiredDocs: fallbackDocs,
     warnings: [
       'Could not extract requirements automatically; loaded standard checklist.',
+      ...(geminiFailureReason ? [geminiFailureReason] : []),
       ...buildWarnings({
         lowQuality: preprocessed.lowQuality,
         partiallyUnreadable: false,

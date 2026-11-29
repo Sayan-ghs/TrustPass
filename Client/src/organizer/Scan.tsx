@@ -59,8 +59,8 @@ export const Scan: React.FC<ScanProps> = ({
 }) => {
   const [selectedEventId, setSelectedEventId] = useState(events[0]?.id || '');
   const [cameraActive, setCameraActive] = useState(false);
-  const [codeInput, setCodeInput] = useState(initialCode || '842916');
-  const [pinInput, setPinInput] = useState(initialPin || '2468');
+  const [codeInput, setCodeInput] = useState(initialCode || (USE_MOCK ? '842916' : ''));
+  const [pinInput, setPinInput] = useState(initialPin || (USE_MOCK ? '2468' : ''));
   const [availablePasses, setAvailablePasses] = useState<PassArtifact[]>([]);
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState<VerificationResult | null>(null);
@@ -149,6 +149,10 @@ export const Scan: React.FC<ScanProps> = ({
           );
         }
       }
+    } catch (err: any) {
+      setResult(null);
+      const serverMsg = err?.response?.data?.error;
+      toast.error(serverMsg || (err instanceof Error ? err.message : 'Pass not found or expired'));
     } finally {
       setVerifying(false);
     }
