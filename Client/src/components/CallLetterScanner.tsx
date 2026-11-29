@@ -100,7 +100,7 @@ export const CallLetterScanner: React.FC<CallLetterScannerProps> = ({
   const [scanState, setScanState] = useState<ScanState>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [source, setSource] = useState<'gemini' | 'ocr_rules' | 'fallback'>('gemini');
+  const [source, setSource] = useState<'claude' | 'ocr_rules' | 'fallback'>('claude');
   const [fallbackUsed, setFallbackUsed] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [eventDetails, setEventDetails] = useState<ParsedCallLetterResult['event']>({
@@ -155,7 +155,7 @@ export const CallLetterScanner: React.FC<CallLetterScannerProps> = ({
       setRows(d.requiredDocs || []);
       setScanState('success');
       toast.success(
-        d.fallback || d.source !== 'gemini'
+        d.fallback || d.source !== 'claude'
           ? 'Loaded editable fallback checklist'
           : `Extracted ${d.requiredDocs.length} document requirements`
       );
@@ -434,7 +434,7 @@ export const CallLetterScanner: React.FC<CallLetterScannerProps> = ({
             isDark ? 'bg-black/50 border-white/12 text-white' : 'bg-white/85 border-slate-900/12 text-slate-900'
           }`}
         >
-          {(fallbackUsed || source !== 'gemini') && (
+          {(fallbackUsed || source !== 'claude') && (
             <div className="rounded-xl p-3 bg-amber-500/15 border border-amber-500/35 text-xs flex items-start gap-2">
               <WarningCircle size={16} className="text-amber-500 shrink-0 mt-0.5" />
               <span>We could not read this notice automatically. Please check the list below.</span>

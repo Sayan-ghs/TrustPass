@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { STANDARD_FALLBACK_CHECKLIST } from '../../config/documentTypes.js';
-import { extractCallLetter } from '../llm/gemini.js';
+// FIX: Use Anthropic Claude client wrapper instead of Gemini.
+import { extractCallLetter } from '../llm/anthropicClient.js';
 import { getCachedCallLetter, setCachedCallLetter } from './cache.js';
 import { runOcrFallback, runPdfTextFallback } from './ocrFallback.js';
 import { preprocessCallLetter } from './preprocess.js';
@@ -18,7 +19,8 @@ function emptyEvent() {
 }
 
 function computeOverallConfidence(source, requiredDocs) {
-  if (source !== 'gemini' || !requiredDocs || requiredDocs.length === 0) {
+  // FIX: Update primary AI source identifier from 'gemini' to 'claude'.
+  if (source !== 'claude' || !requiredDocs || requiredDocs.length === 0) {
     return 'low';
   }
   if (requiredDocs.some((d) => d.confidence === 'low')) {
@@ -58,7 +60,7 @@ function buildWarnings({ lowQuality, partiallyUnreadable, requiredDocs, eventDat
 }
 
 // FEATURE: End-to-end call-letter parsing pipeline:
-// validate magic bytes -> LRU SHA-256 cache -> sharp preprocess -> Gemini 4 Hydrogen -> Tesseract OCR rules -> standard checklist.
+// FIX: validate magic bytes -> LRU SHA-256 cache -> sharp preprocess -> Claude -> Tesseract OCR rules -> standard checklist.
 export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
   const detectedMime = validateCallLetterFile(rawBuffer, reportedMimeType);
   const fileSha256 = crypto.createHash('sha256').update(rawBuffer).digest('hex');
@@ -70,9 +72,9 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
 
   const preprocessed = await preprocessCallLetter(rawBuffer, detectedMime);
 
-  let geminiFailureReason = null;
+  let llmFailureReason = null;
 
-  // 1. Primary extraction: Gemini 4 Hydrogen
+  // 1. Primary extraction: Anthropic Claude
   try {
     const rawModelOutput = await extractCallLetter(preprocessed.buffer, preprocessed.mimeType);
     const validated = callLetterExtractionSchema.parse(rawModelOutput);
@@ -92,9 +94,10 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
     });
 
     const result = {
-      source: 'gemini',
+      // FIX: Report 'claude' as the primary AI extraction source.
+      source: 'claude',
       fallback: false,
-      confidence: computeOverallConfidence('gemini', requiredDocs),
+      confidence: computeOverallConfidence('claude', requiredDocs),
       event: validated.event,
       requiredDocs,
       warnings: buildWarnings({
@@ -109,10 +112,10 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
     return result;
   } catch (err) {
     // Never log file contents or extracted text — log only the high-level error code/message
-    geminiFailureReason = err?.code === 'NO_API_KEY'
-      ? 'GEMINI_API_KEY is not configured on the server.'
+    llmFailureReason = err?.code === 'NO_API_KEY'
+      ? 'ANTHROPIC_API_KEY is not configured on the server.'
       : `AI extraction error (${err?.status || err?.code || err?.message || 'unknown'})`;
-    console.warn(`Call-letter Gemini extraction unavailable (${geminiFailureReason}); falling back`);
+    console.warn(`Call-letter Claude extraction unavailable (${llmFailureReason}); falling back`);
   }
 
   // 2. Fallback 1: PDF text extraction (for PDFs) or tesseract.js OCR (for images) + keyword matcher
@@ -152,7 +155,7 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
     requiredDocs: fallbackDocs,
     warnings: [
       'Could not extract requirements automatically; loaded standard checklist.',
-      ...(geminiFailureReason ? [geminiFailureReason] : []),
+      ...(llmFailureReason ? [llmFailureReason] : []),
       ...buildWarnings({
         lowQuality: preprocessed.lowQuality,
         partiallyUnreadable: false,

@@ -256,7 +256,7 @@ export interface ParsedCallLetterDoc {
 }
 
 export interface ParsedCallLetterResult {
-  source: 'gemini' | 'ocr_rules' | 'fallback';
+  source: 'claude' | 'ocr_rules' | 'fallback';
   fallback: boolean;
   event: {
     name: string | null;
