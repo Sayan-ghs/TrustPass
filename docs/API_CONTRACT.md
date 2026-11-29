@@ -101,3 +101,10 @@ On error, `success` is `false`, `data` is `null`, and `error` is a human-readabl
 - `POST /api/digilocker/disconnect` → `{ disconnected: true }`
 
 *Vault integration:* `POST /api/vault/docs` accepts optional `importToken`. When valid and matching `sha256` and `type`, stores `trust: "issuer-verified"` and `source: "digilocker"`; if invalid/tampered, returns `400`.
+
+---
+
+## Users (`/api/users`) — authenticated
+- `GET /api/users/me/verification-status` → `{ status, ... }`
+- `POST /api/users/me/onboarding-seen` → `{ onboardingSeen: true }`
+- `POST /api/users/me/telegram-link-code` (`candidate` only) → `{ code, expiresAt, botUsername }` (201; 10-minute one-time 6-char code for `/link <code>` in Telegram)

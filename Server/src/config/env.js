@@ -30,7 +30,10 @@ const envSchema = z.object({
   MOCK_OTP: z.string().min(1).default('123456'),
   DEMO_MODE: z.enum(['true', 'false']).default('false'),
   // FIX: Organizer self-registration requires this invite code to prevent public sign-up.
-  ORGANIZER_INVITE_CODE: z.string().min(1).default('TRUSTPASS_ORGANIZER_2025')
+  ORGANIZER_INVITE_CODE: z.string().min(1).default('TRUSTPASS_ORGANIZER_2025'),
+  // FIX: Telegram bot token and username for Server/bot/
+  BOT_TOKEN: z.string().optional().default(''),
+  BOT_USERNAME: z.string().optional().default('TrustPassBot')
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

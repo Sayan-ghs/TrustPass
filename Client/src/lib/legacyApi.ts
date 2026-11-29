@@ -1127,4 +1127,19 @@ export const api = {
     }
     return { success: true, data: { history: [] } };
   },
+
+  async createTelegramLinkCode(): Promise<ApiResponse<{ code: string; expiresAt: string; botUsername: string }>> {
+    if (!USE_MOCK) {
+      const { data } = await http.post('/api/users/me/telegram-link-code');
+      return data;
+    }
+    return {
+      success: true,
+      data: {
+        code: 'DEMO26',
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        botUsername: 'TrustPassBot',
+      },
+    };
+  },
 };

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CaretDown, ArrowsLeftRight, SignOut, UserCircle, FolderOpen } from '@phosphor-icons/react';
+import { CaretDown, ArrowsLeftRight, SignOut, UserCircle, FolderOpen, PaperPlaneTilt } from '@phosphor-icons/react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../lib/api';
 
 interface AccountMenuProps {
   variant?: 'dark' | 'light';
@@ -29,6 +30,9 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [tgCode, setTgCode] = useState<{ code: string; botUsername: string } | null>(null);
+  const [tgError, setTgError] = useState<string | null>(null);
+  const [tgLoading, setTgLoading] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -125,6 +129,47 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
             <FolderOpen size={15} />
             <span>{isCandidate ? 'Open vault' : 'Open console'}</span>
           </Link>
+
+          {isCandidate && (
+            <div className="space-y-1">
+              <button
+                type="button"
+                role="menuitem"
+                disabled={tgLoading}
+                onClick={async () => {
+                  setTgLoading(true);
+                  setTgError(null);
+                  try {
+                    const res = await api.createTelegramLinkCode();
+                    if (res.success && res.data) {
+                      setTgCode({ code: res.data.code, botUsername: res.data.botUsername });
+                    } else {
+                      setTgError(res.error || 'Unable to generate link code');
+                    }
+                  } catch (err) {
+                    setTgError(err instanceof Error ? err.message : 'Unable to generate link code');
+                  } finally {
+                    setTgLoading(false);
+                  }
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white/85 hover:bg-white/10 cursor-pointer text-left disabled:opacity-50"
+              >
+                <PaperPlaneTilt size={15} />
+                <span>{tgLoading ? 'Generating code...' : 'Link Telegram'}</span>
+              </button>
+              {tgCode && (
+                <div className="mx-2 px-2.5 py-2 rounded-xl bg-mint/10 border border-mint/25 text-[11px] text-white/90">
+                  <p className="font-mono text-mint">Send /link {tgCode.code} to @{tgCode.botUsername}</p>
+                  <p className="text-[10px] text-mute mt-0.5">Expires in 10 minutes</p>
+                </div>
+              )}
+              {tgError && (
+                <p className="mx-2 px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-[11px] text-rose-300">
+                  {tgError}
+                </p>
+              )}
+            </div>
+          )}
 
           <button
             type="button"
