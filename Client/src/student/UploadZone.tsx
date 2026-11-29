@@ -174,8 +174,9 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
       timerRef.current = window.setTimeout(() => {
         setStage('idle');
       }, 2200);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Encryption error');
+    } catch (err: any) {
+      const serverMsg = err?.response?.data?.error;
+      toast.error(serverMsg || (err instanceof Error ? err.message : 'Encryption error'));
       setStage('idle');
     }
   };

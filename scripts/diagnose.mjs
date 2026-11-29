@@ -150,6 +150,89 @@ async function main() {
     return `readiness=${r.data.readinessPercentage}%`;
   });
 
+  const msHash1 = 'b'.repeat(64);
+  const msHash2 = 'c'.repeat(64);
+  await step('Upload two distinct marksheet_12 docs', async () => {
+    await req('/api/vault/docs', {
+      method: 'POST',
+      token: studentToken,
+      body: {
+        type: 'marksheet_12',
+        ciphertext: 'dGVzdDE=',
+        iv: 'dGVzdA==',
+        sha256: msHash1,
+        merkleRoot: msHash1,
+        leaves: [msHash1],
+        metadata: { name: 'Diag Student' },
+      },
+    });
+    await req('/api/vault/docs', {
+      method: 'POST',
+      token: studentToken,
+      body: {
+        type: 'marksheet_12',
+        ciphertext: 'dGVzdDI=',
+        iv: 'dGVzdA==',
+        sha256: msHash2,
+        merkleRoot: msHash2,
+        leaves: [msHash2],
+        metadata: { name: 'Diag Student' },
+      },
+    });
+    const vaultRes = await req('/api/vault', { token: studentToken });
+    const msDocs = vaultRes.data.documents.filter((d) => d.type === 'marksheet_12');
+    if (msDocs.length !== 2) {
+      throw new Error(`Expected 2 marksheet_12 docs, got ${msDocs.length}`);
+    }
+    return `marksheet_12 count=${msDocs.length}`;
+  });
+
+  await step('Reject duplicate sha256 upload with 409', async () => {
+    const res = await fetch(`${BASE}/api/vault/docs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${studentToken}`,
+      },
+      body: JSON.stringify({
+        type: 'marksheet_12',
+        ciphertext: 'dGVzdDE=',
+        iv: 'dGVzdA==',
+        sha256: msHash1,
+        merkleRoot: msHash1,
+        leaves: [msHash1],
+        metadata: { name: 'Diag Student' },
+      }),
+    });
+    const json = await res.json();
+    if (res.status !== 409 || json.error !== 'This exact document is already in your vault') {
+      throw new Error(`Expected 409 duplicate rejection, got ${res.status} (${json.error})`);
+    }
+    return `HTTP ${res.status}: ${json.error}`;
+  });
+
+  await step('Event B shares vault docs without re-upload', async () => {
+    const evB = await req('/api/events', {
+      method: 'POST',
+      token: organizerToken,
+      body: {
+        name: `Diag Drive B ${ts}`,
+        date: '2027-02-20',
+        requiredDocs: [
+          { type: 'aadhaar', mandatory: true, notes: 'Aadhaar' },
+          { type: 'marksheet_12', mandatory: true, notes: 'Class 12' },
+        ],
+      },
+    });
+    const eventBId = evB.data.event._id || evB.data.event.id;
+    await req(`/api/events/${eventBId}/join`, { method: 'POST', token: studentToken });
+    const r = await req(`/api/events/${eventBId}/readiness`, { token: studentToken });
+    if (r.data.readinessPercentage !== 100) {
+      throw new Error(`Expected Event B readiness 100%, got ${r.data.readinessPercentage}%`);
+    }
+    return `eventB readiness=${r.data.readinessPercentage}%`;
+  });
+
   await step('Create pass (student)', async () => {
     const r = await req('/api/passes', {
       method: 'POST',

@@ -226,7 +226,10 @@ export async function getReadiness(req, res) {
 
   const selectedDocuments = new Map();
   for (const document of documents) {
-    if (!selectedDocuments.has(document.type)) {
+    const existing = selectedDocuments.get(document.type);
+    // FIX: When multiple documents of the same type exist in the vault, prefer issuer-verified
+    // over self-declared (and newest within the same trust tier).
+    if (!existing || (existing.trust !== 'issuer-verified' && document.trust === 'issuer-verified')) {
       selectedDocuments.set(document.type, document);
     }
   }

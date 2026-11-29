@@ -375,6 +375,9 @@ export const api = {
     }
     await delay(200);
     const store = await loadMockStore();
+    if (store.vault.some((d) => d.sha256.toLowerCase() === payload.sha256.toLowerCase())) {
+      return { success: false, error: 'This exact document is already in your vault' };
+    }
     const catalogEntry = DOCUMENT_CATALOG.find((c) => c.type === payload.type);
     const doc: VaultDocument = {
       id: `doc-${Date.now().toString(36)}`,
@@ -391,8 +394,8 @@ export const api = {
       color: catalogEntry?.color || 'slate',
       metadata: payload.metadata,
     };
-    // Replace existing document of the same type so readiness immediately updates.
-    store.vault = [doc, ...store.vault.filter((d) => d.type !== doc.type)];
+    // Allow multiple distinct documents of the same type; only exact sha256 duplicates are rejected above.
+    store.vault = [doc, ...store.vault];
     saveMockStore(store);
     return { success: true, data: doc };
   },

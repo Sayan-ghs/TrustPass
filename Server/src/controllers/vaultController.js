@@ -45,6 +45,16 @@ export const documentIdSchema = z.object({
 
 export async function addDocument(req, res) {
   const { type, ciphertext, iv, sha256, metadata, merkleRoot, leaves, importToken } = req.body;
+  const normalizedHash = sha256.toLowerCase();
+
+  // FIX: Deduplicate strictly on identical sha256 per user; allow multiple distinct files of the same type.
+  const existingDuplicate = await Document.findOne({
+    userId: req.user._id,
+    sha256: normalizedHash
+  }).select('_id').lean();
+  if (existingDuplicate) {
+    return sendError(res, 'This exact document is already in your vault', 409);
+  }
 
   // FEATURE: Verify optional DigiLocker importToken; reject invalid/tampered tokens with 400.
   let trust = 'self-declared';

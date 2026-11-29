@@ -212,11 +212,15 @@ export const StudentApp: React.FC = () => {
 
   const handleSelectEvent = (id: string) => {
     setSelectedEventId(id);
+    // Refresh both the full vault and the selected event's readiness so cross-event uploads are always in sync.
+    void api.getVault().then((r) => {
+      if (r.success && r.data) setVault(r.data);
+    });
     void refreshReadiness(id);
   };
 
   const handleUploaded = (doc: VaultDocument) => {
-    setVault((prev) => [doc, ...prev.filter((d) => d.type !== doc.type)]);
+    setVault((prev) => [doc, ...prev.filter((d) => d.id !== doc.id && d.sha256 !== doc.sha256)]);
     void refreshReadiness(selectedEventId);
   };
 
@@ -430,6 +434,9 @@ export const StudentApp: React.FC = () => {
                 ]);
                 setSelectedEventId(joinedEvent.id);
                 setEventExpanded(true);
+                void api.getVault().then((r) => {
+                  if (r.success && r.data) setVault(r.data);
+                });
                 void refreshReadiness(joinedEvent.id);
               }}
             />
@@ -646,8 +653,12 @@ export const StudentApp: React.FC = () => {
         holderName={user?.name || 'Student'}
         onImported={(importedDocs) => {
           setVault((prev) => {
-            const types = new Set(importedDocs.map((d) => d.type));
-            return [...importedDocs, ...prev.filter((d) => !types.has(d.type))];
+            const importedIds = new Set(importedDocs.map((d) => d.id));
+            const importedHashes = new Set(importedDocs.map((d) => d.sha256));
+            return [
+              ...importedDocs,
+              ...prev.filter((d) => !importedIds.has(d.id) && !importedHashes.has(d.sha256)),
+            ];
           });
           void refreshReadiness(selectedEventId);
           void refreshVerification();

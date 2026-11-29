@@ -133,7 +133,10 @@ export const VaultPage: React.FC = () => {
             existingHashes={vault.map((d) => d.sha256)}
             holderName={user?.name || 'Student'}
             onUploaded={(doc) => {
-              setVault((prev) => [doc, ...prev.filter((d) => d.type !== doc.type)]);
+              setVault((prev) => [
+                doc,
+                ...prev.filter((d) => d.id !== doc.id && d.sha256 !== doc.sha256),
+              ]);
             }}
             onParsedEventCreated={() => {}}
             fileInputRef={fileInputRef}

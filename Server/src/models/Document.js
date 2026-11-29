@@ -36,4 +36,8 @@ const documentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// FIX: Deduplicate only on identical content (userId + sha256), allowing multiple
+// distinct documents of the same type in a user's vault.
+documentSchema.index({ userId: 1, sha256: 1 }, { unique: true });
+
 export default mongoose.model('Document', documentSchema);
