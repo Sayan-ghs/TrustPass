@@ -33,43 +33,43 @@ export const STANDARD_FALLBACK_CHECKLIST = [
 // Multilingual keyword rules (English, Hindi, Bengali) for deterministic OCR fallback.
 export const MULTILINGUAL_KEYWORDS = {
   aadhaar: [
-    'aadhaar', 'aadhar', 'uidai', 'आधार', 'आधार कार्ड', 'আধার', 'আধার কার্ড'
+    'aadhaar', 'aadhar', 'uidai', 'aadhar no', 'आधार', 'आधार कार्ड', 'আধার', 'আধার কার্ড'
   ],
   pan: [
     'pan card', 'permanent account number', 'पैन', 'पैन कार्ड', 'প্যান', 'প্যান কার্ড'
   ],
   passport: [
-    'passport', 'पासपोर्ट', 'পাসপোর্ট'
+    'passport', 'valid passport', 'visa', 'पासपोर्ट', 'পাসপোর্ট'
   ],
   driving_license: [
     'driving licence', 'driving license', 'driver license', 'ड्राइविंग लाइसेंस', 'ড্রাইভিং লাইসেন্স'
   ],
   marksheet_10: [
-    '10th', 'class 10', 'class x', 'matric', 'matriculation', 'ssc', 'madhyamik', '10वीं', 'दसवीं', 'মাধ্যমিক', 'দশম'
+    '10th', 'class 10', 'class x', 'matric', 'matriculation', 'secondary school examination', 'ssc', 'madhyamik', '10वीं', 'दसवीं', 'মাধ্যমিক', 'দশম'
   ],
   marksheet_12: [
-    '12th', 'class 12', 'class xii', 'hsc', 'intermediate', 'higher secondary', '12वीं', 'बारहवीं', 'উচ্চ মাধ্যমিক', 'দ্বাদশ'
+    '12th', '12th class', 'class 12', 'class xii', 'hsc', 'intermediate', 'higher secondary', '12वीं', 'बारहवीं', 'উচ্চ মাধ্যমিক', 'দ্বাদশ'
   ],
   degree_certificate: [
-    'degree', 'graduation', 'b.tech', 'btech', 'transcript', 'semester', 'provisional certificate', 'डिग्री', 'स्नातक', 'ডিগ্রি', 'স্নাতক'
+    'degree', 'provisional degree', 'graduation', 'b.tech', 'btech', 'transcript', 'all semesters', 'semester', 'provisional certificate', 'डिग्री', 'स्नातक', 'ডিগ্রি', 'স্নাতক'
   ],
   photo: [
-    'photograph', 'passport size photo', 'passport photo', 'color photo', 'फोटो', 'पासपोर्ट फोटो', 'ফটো', 'ছবি'
+    'photograph', 'photographs', 'passport size', 'passport photo', 'color photo', '51mm x 51mm', 'फोटो', 'पासपोर्ट फोटो', 'ফটো', 'ছবি'
   ],
   domicile: [
     'domicile', 'residence certificate', 'मूल निवास', 'निवास प्रमाण', 'ডোমিসাইল', 'বাসিন্দা'
   ],
   bonafide: [
-    'bonafide', 'bona fide', 'बोनाफाइड', 'বোনাফাইড'
+    'bonafide', 'bona fide', 'principal/ head of the institution', 'बोनाफाइड', 'বোনাফাইড'
   ],
   medical: [
-    'medical', 'fitness certificate', 'चिकित्सा', 'मेडिकल', 'মেডিকেল', 'স্বাস্থ্য'
+    'medical examination', 'medical check-up', 'fitness certificate', 'चिकित्सा', 'मेडिकल', 'মেডিকেল', 'স্বাস্থ্য'
   ],
   ncc_certificate: [
     'ncc', 'national cadet corps', 'एनसीसी', 'এনসিসি'
   ],
   experience_certificate: [
-    'experience certificate', 'relieving letter', 'work experience', 'अनुभव प्रमाण', 'অভিজ্ঞতা'
+    'experience certificate', 'relieving letter', 'clearance certificate', 'work experience', 'अनुभव प्रमाण', 'অভিজ্ঞতা'
   ],
   resume: [
     'resume', 'curriculum vitae', 'bio-data', 'biodata', 'बायोडाटा', 'রেজুমে'
@@ -78,6 +78,6 @@ export const MULTILINGUAL_KEYWORDS = {
     'admit card', 'hall ticket', 'प्रवेश पत्र', 'অ্যাডমিট কার্ড'
   ],
   call_letter: [
-    'call letter', 'interview letter', 'appointment letter', 'कॉल लेटर', 'কল লেটার'
+    'call letter', 'call up letter', 'call up instructions', 'printout of application form', 'interview letter', 'appointment letter', 'कॉल लेटर', 'কল লেটার'
   ]
 };

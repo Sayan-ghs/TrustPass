@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { STANDARD_FALLBACK_CHECKLIST } from '../../config/documentTypes.js';
 import { extractCallLetter } from '../llm/gemini.js';
 import { getCachedCallLetter, setCachedCallLetter } from './cache.js';
-import { runOcrFallback } from './ocrFallback.js';
+import { runOcrFallback, runPdfTextFallback } from './ocrFallback.js';
 import { preprocessCallLetter } from './preprocess.js';
 import { callLetterExtractionSchema, normalizeEvidenceWords } from './schema.js';
 import { validateCallLetterFile } from './validator.js';
@@ -115,30 +115,31 @@ export async function parseCallLetterPipeline(rawBuffer, reportedMimeType) {
     console.warn(`Call-letter Gemini extraction unavailable (${geminiFailureReason}); falling back`);
   }
 
-  // 2. Fallback 1 (images only): tesseract.js OCR (eng+hin+ben) + multilingual keyword matcher
-  if (detectedMime !== 'application/pdf') {
-    try {
-      const ocr = await runOcrFallback(preprocessed.buffer);
-      if (ocr.requiredDocs.length > 0) {
-        const result = {
-          source: 'ocr_rules',
-          fallback: true,
-          confidence: 'low',
-          event: emptyEvent(),
+  // 2. Fallback 1: PDF text extraction (for PDFs) or tesseract.js OCR (for images) + keyword matcher
+  try {
+    const ocr = detectedMime === 'application/pdf'
+      ? await runPdfTextFallback(rawBuffer)
+      : await runOcrFallback(preprocessed.buffer);
+
+    if (ocr.requiredDocs.length > 0) {
+      const result = {
+        source: 'ocr_rules',
+        fallback: true,
+        confidence: 'low',
+        event: ocr.event || emptyEvent(),
+        requiredDocs: ocr.requiredDocs,
+        warnings: buildWarnings({
+          lowQuality: preprocessed.lowQuality,
+          partiallyUnreadable: ocr.textLength < 40,
           requiredDocs: ocr.requiredDocs,
-          warnings: buildWarnings({
-            lowQuality: preprocessed.lowQuality,
-            partiallyUnreadable: ocr.textLength < 40,
-            requiredDocs: ocr.requiredDocs,
-            eventDate: null
-          })
-        };
-        setCachedCallLetter(fileSha256, result);
-        return result;
-      }
-    } catch (ocrErr) {
-      console.warn(`Call-letter OCR fallback failed (${ocrErr?.message || 'error'})`);
+          eventDate: ocr.event?.date || null
+        })
+      };
+      setCachedCallLetter(fileSha256, result);
+      return result;
     }
+  } catch (ocrErr) {
+    console.warn(`Call-letter OCR/PDF fallback failed (${ocrErr?.message || 'error'})`);
   }
 
   // 3. Fallback 2: Standard checklist

@@ -9,7 +9,8 @@ export const CALL_LETTER_SYSTEM_PROMPT = [
   'Determine for each item: mandatory or optional, number of copies if stated (otherwise null), and short notes (for example "attested", "original and photocopy", "passport size, white background").',
   'evidence must be a short verbatim snippet (maximum 12 words) copied from the notice that justifies the item; if there is none, leave it empty and lower the confidence.',
   'Also extract: event name, organizing body, date (ISO YYYY-MM-DD if clear, otherwise null), venue, reporting time, if present; otherwise null.',
-  `The notice may be in English, Hindi, Bengali or a mix. Return all values in English, using only the allowed type slugs: ${DOCUMENT_TYPE_SLUGS.join(', ')}. Use "other" with a note for documents that fit no slug.`,
+  `The notice may be in English, Hindi, Bengali or a mix. Return all values in English, using only the allowed type slugs: ${DOCUMENT_TYPE_SLUGS.join(', ')}. Use "other" with a note for documents that fit no slug (such as Risk Certificate, Undertaking Certificate, or TA Form).`,
+  'For Indian academic/defence call-up notices: map Matriculation/10th certificate to marksheet_10, 12th/HSC to marksheet_12, Degree/Provisional Degree/Semester marksheets to degree_certificate, and Printout of Application Form to call_letter.',
   'Output only JSON matching the schema.'
 ].join('\n');
 

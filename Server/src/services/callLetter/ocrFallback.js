@@ -11,6 +11,14 @@ async function getTesseract() {
   return tesseractModulePromise;
 }
 
+let pdfParsePromise = null;
+async function getPdfParse() {
+  if (!pdfParsePromise) {
+    pdfParsePromise = import('pdf-parse').then((m) => m.PDFParse || m.default?.PDFParse || m.default);
+  }
+  return pdfParsePromise;
+}
+
 function extractEvidenceSnippet(text, keyword) {
   const lower = text.toLowerCase();
   const idx = lower.indexOf(keyword.toLowerCase());
@@ -44,6 +52,49 @@ export function matchKeywordsToDocs(text) {
   }
 
   return matched;
+}
+
+export function extractEventFromText(text) {
+  if (!text || typeof text !== 'string') {
+    return { name: null, organizer: null, date: null, venue: null, reportingTime: null };
+  }
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const name = lines.find((l) => l.length > 8 && !/^page\s*\d+/i.test(l))?.slice(0, 140) || null;
+  const timeMatch = text.match(/\b(\d{4}\s*H|\d{1,2}:\d{2}\s*(?:AM|PM))\b/i);
+  const dateMatch = text.match(/\b(\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}|\d{4}-\d{2}-\d{2})\b/i);
+  let isoDate = null;
+  if (dateMatch) {
+    const parsed = new Date(dateMatch[1]);
+    if (!Number.isNaN(parsed.getTime())) isoDate = parsed.toISOString().slice(0, 10);
+  }
+  return {
+    name,
+    organizer: null,
+    date: isoDate,
+    venue: null,
+    reportingTime: timeMatch ? timeMatch[1] : null
+  };
+}
+
+export async function runPdfTextFallback(pdfBuffer) {
+  const PDFParseClass = await getPdfParse();
+  const parser = new PDFParseClass({ data: new Uint8Array(pdfBuffer) });
+  let text = '';
+  try {
+    const parsed = await parser.getText();
+    text = parsed?.text || '';
+  } finally {
+    if (typeof parser.destroy === 'function') {
+      await parser.destroy().catch(() => {});
+    }
+  }
+  const requiredDocs = matchKeywordsToDocs(text);
+  const event = extractEventFromText(text);
+  return {
+    textLength: text.trim().length,
+    requiredDocs,
+    event
+  };
 }
 
 export async function runOcrFallback(imageBuffer) {
