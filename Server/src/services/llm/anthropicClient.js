@@ -4,7 +4,8 @@ import { CALL_LETTER_SYSTEM_PROMPT } from '../callLetter/prompt.js';
 
 // FIX: Migrate call-letter LLM extraction from Gemini to Anthropic Claude.
 const REQUEST_TIMEOUT_MS = 25_000;
-const MAX_TOKENS = 1600;
+// FIX: Use 4096 max_tokens so dense multi-page call-up notices never truncate mid-JSON.
+const MAX_TOKENS = 4096;
 
 const FORBIDDEN_LLM_DOC_TYPES = new Set([
   'aadhaar',
@@ -16,6 +17,7 @@ const FORBIDDEN_LLM_DOC_TYPES = new Set([
 
 const CLAUDE_JSON_INSTRUCTIONS = [
   'Return ONLY a JSON object, no markdown fences, no text outside the JSON.',
+  'Keep each item "notes" concise (under 15 words) so the full JSON stays compact.',
   'Use this exact JSON shape:',
   '{"event":{"name":string|null,"organizer":string|null,"date":"YYYY-MM-DD"|null,"venue":string|null,"reportingTime":string|null},"requiredDocs":[{"type":string,"mandatory":boolean,"copies":number|null,"notes":string,"evidence":string,"confidence":"high"|"medium"|"low"}],"partiallyUnreadable":boolean}'
 ].join('\n');
@@ -172,6 +174,10 @@ export async function extractCallLetter(buffer, mimeType, docType = 'call_letter
 
   if (!text) {
     throw new Error('Claude returned an empty response');
+  }
+
+  if (response.stop_reason === 'max_tokens') {
+    throw new Error('Claude response was truncated at max_tokens');
   }
 
   return parseJsonResponse(text);
