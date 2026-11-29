@@ -3,6 +3,7 @@ import CheckIn from '../models/CheckIn.js';
 import Document from '../models/Document.js';
 import Event from '../models/Event.js';
 import Pass from '../models/Pass.js';
+import User from '../models/User.js';
 import { writeAuditLog } from '../services/audit.js';
 import { canAccessEvent } from '../services/eventAccess.js';
 import { emitTo } from '../services/socket.js';
@@ -64,17 +65,22 @@ export async function getPassForVerification(req, res) {
   }
 
   const hashes = [...new Set(pass.proofs.map((proof) => proof.sha256))];
-  const documents = await Document.find({
-    userId: pass.userId,
-    sha256: { $in: hashes }
-  }).select('sha256 type trust issuerSig issuerId').lean();
+  const [documents, candidate] = await Promise.all([
+    Document.find({
+      userId: pass.userId,
+      sha256: { $in: hashes }
+    }).select('sha256 type trust source issuerSig issuerId').lean(),
+    User.findById(pass.userId).select('name verificationStatus').lean()
+  ]);
   const documentsByHash = new Map(documents.map((document) => [document.sha256, document]));
+  const documentsByType = new Map(documents.map((document) => [document.type, document]));
   const documentTrust = pass.proofs.map((proof) => {
-    const document = documentsByHash.get(proof.sha256);
+    const document = documentsByHash.get(proof.sha256) || documentsByType.get(proof.docType);
     return {
       docType: proof.docType,
       sha256: proof.sha256,
-      trust: document?.trust ?? null,
+      trust: document?.trust ?? 'self-declared',
+      source: document?.source ?? (document?.trust === 'issuer-verified' ? 'digilocker' : 'upload'),
       issuerSig: document?.issuerSig ?? null,
       issuerId: document?.issuerId ?? null
     };
@@ -96,6 +102,8 @@ export async function getPassForVerification(req, res) {
     passId: pass.id,
     shortCode: pass.shortCode,
     userId: pass.userId,
+    candidateName: candidate?.name || 'Candidate',
+    candidateVerificationStatus: candidate?.verificationStatus || 'unverified',
     eventId: pass.eventId,
     merkleRoot: pass.merkleRoot,
     proofs: pass.proofs,

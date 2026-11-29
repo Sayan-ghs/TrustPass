@@ -1,6 +1,8 @@
 export type UserRole = 'candidate' | 'verifier' | 'admin';
 export type LandingRole = 'student' | 'organizer';
 
+export type VerificationStatus = 'unverified' | 'partial' | 'verified';
+
 export interface User {
   id: string;
   name: string;
@@ -8,6 +10,18 @@ export interface User {
   email: string;
   role: UserRole;
   institution?: string;
+  verificationStatus?: VerificationStatus;
+  onboardingSeen?: boolean;
+  verifiedAt?: string | null;
+}
+
+export interface VerificationStatusInfo {
+  status: VerificationStatus;
+  haveTypes: string[];
+  missingTypes: string[];
+  satisfiedCount: number;
+  requiredCount: number;
+  completedAt: string | null;
 }
 
 export type DocTrustLevel = 'issuer_verified' | 'self_declared';
@@ -58,6 +72,7 @@ export interface EventRequirement {
 
 export interface EventItem {
   id: string;
+  roomId?: string;
   name: string;
   date: string;
   venue: string;
@@ -73,6 +88,7 @@ export interface ReadinessItem {
   label: string;
   mandatory: boolean;
   status: ReadinessStatus;
+  source?: 'digilocker-verified' | 'self-declared' | null;
   docId?: string;
   note?: string;
 }
@@ -120,6 +136,7 @@ export interface PassArtifact {
   eventName: string;
   candidateId: string;
   candidateName: string;
+  candidateVerificationStatus?: VerificationStatus;
   merkleRoot: string;
   leaves: string[];
   proofs: Record<string, MerkleProofNode[]>;

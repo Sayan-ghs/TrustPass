@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, List, X, ArrowUpRight } from '@phosphor-icons/react';
+import { ShieldCheck, List, X } from '@phosphor-icons/react';
 import { useRole } from '../context/RoleContext';
 import { useAuth } from '../context/AuthContext';
-import { RoleSwitch } from './RoleSwitch';
+import { AccountMenu } from './AccountMenu';
 
 interface HeaderProps {
   scrolledPastHero: boolean;
@@ -30,8 +30,8 @@ export const Header: React.FC<HeaderProps> = ({
   inverted,
   onNavigateSection,
 }) => {
-  const { role, setRole } = useRole();
-  const { isAuthenticated, user } = useAuth();
+  const { setRole } = useRole();
+  const { isAuthenticated } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -50,8 +50,6 @@ export const Header: React.FC<HeaderProps> = ({
     onNavigateSection(item.id);
     setMobileOpen(false);
   };
-
-  const dashboardPath = user?.role === 'candidate' ? '/student' : '/organizer';
 
   return (
     <>
@@ -127,22 +125,10 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Right Side: Role Switch + Sign in + Register */}
+          {/* Right Side: Account menu when logged in, or Sign in + Register when logged out */}
           <div className="hidden md:flex items-center gap-3 shrink-0">
-            <RoleSwitch value={role} onChange={setRole} inverted={inverted} />
-
             {isAuthenticated ? (
-              <Link
-                to={dashboardPath}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  inverted
-                    ? 'bg-ink text-white hover:bg-ink/85'
-                    : 'bg-white text-ink hover:bg-white/90'
-                }`}
-              >
-                <span>Open {user?.role === 'candidate' ? 'Vault' : 'Console'}</span>
-                <ArrowUpRight size={14} weight="bold" />
-              </Link>
+              <AccountMenu inverted={inverted} />
             ) : (
               <>
                 <Link
@@ -154,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({
                   Sign in
                 </Link>
                 <Link
-                  to={`/register?role=${role}`}
+                  to="/register"
                   className={`px-4 py-2 rounded-full text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                     inverted
                       ? 'bg-ink text-white hover:bg-ink/85'
@@ -222,28 +208,28 @@ export const Header: React.FC<HeaderProps> = ({
           </nav>
 
           <div className="space-y-4 pt-6 border-t border-white/10">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-mute">
-                Viewing as
-              </span>
-              <RoleSwitch value={role} onChange={setRole} size="md" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Link
-                to="/signin"
-                onClick={() => setMobileOpen(false)}
-                className="h-12 rounded-full border border-white/20 flex items-center justify-center text-sm font-medium text-white"
-              >
-                Sign in
-              </Link>
-              <Link
-                to={`/register?role=${role}`}
-                onClick={() => setMobileOpen(false)}
-                className="h-12 rounded-full bg-white text-ink flex items-center justify-center text-sm font-semibold"
-              >
-                Register
-              </Link>
-            </div>
+            {isAuthenticated ? (
+              <div className="flex justify-end">
+                <AccountMenu />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <Link
+                  to="/signin"
+                  onClick={() => setMobileOpen(false)}
+                  className="h-12 rounded-full border border-white/20 flex items-center justify-center text-sm font-medium text-white"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={() => setMobileOpen(false)}
+                  className="h-12 rounded-full bg-white text-ink flex items-center justify-center text-sm font-semibold"
+                >
+                  Register
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -47,6 +47,7 @@ async function main() {
   let studentToken = '';
   let organizerToken = '';
   let eventId = '';
+  let roomId = '';
   let passId = '';
   let shortCode = '';
 
@@ -107,7 +108,18 @@ async function main() {
       },
     });
     eventId = r.data.event._id || r.data.event.id;
-    return `eventId=${eventId}`;
+    roomId = r.data.event.roomId;
+    return `eventId=${eventId}, roomId=${roomId}`;
+  });
+
+  await step('Lookup event by Room ID (student)', async () => {
+    const r = await req(`/api/events/by-room/${roomId}`, { token: studentToken });
+    return `name=${r.data.event.name}`;
+  });
+
+  await step('Join event (student)', async () => {
+    const r = await req(`/api/events/${eventId}/join`, { method: 'POST', token: studentToken });
+    return `status=${r.data.participant.status}`;
   });
 
   await step('List events', async () => {

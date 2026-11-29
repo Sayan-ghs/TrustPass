@@ -27,7 +27,7 @@ const STATUS_META: Record<
   ReadinessStatus,
   { label: string; dot: string; text: string }
 > = {
-  ready: { label: 'Issuer verified', dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  ready: { label: 'Government verified', dot: 'bg-emerald-500', text: 'text-emerald-700' },
   self_declared: { label: 'Self declared', dot: 'bg-amber', text: 'text-amber-700' },
   missing: { label: 'Missing', dot: 'bg-rose', text: 'text-rose-700' },
   problem: { label: 'Mismatch', dot: 'bg-rose', text: 'text-rose-700' },
@@ -170,9 +170,15 @@ export const EventCard: React.FC<EventCardProps> = ({
               </div>
             )}
 
-            {/* Required Documents Checklist */}
-            <div className="divide-y divide-slate-900/6">
-              {readiness.items.map((item) => {
+            {/* Already in your vault vs You still need to add */}
+            {(() => {
+              const inVault = readiness.items.filter(
+                (i) => i.status === 'ready' || i.status === 'self_declared'
+              );
+              const needed = readiness.items.filter(
+                (i) => i.status === 'missing' || i.status === 'problem'
+              );
+              const renderRow = (item: (typeof readiness.items)[number]) => {
                 const meta = STATUS_META[item.status];
                 return (
                   <div
@@ -219,8 +225,29 @@ export const EventCard: React.FC<EventCardProps> = ({
                     )}
                   </div>
                 );
-              })}
-            </div>
+              };
+
+              return (
+                <div className="space-y-4">
+                  {inVault.length > 0 && (
+                    <div>
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-emerald-700 font-semibold mb-1">
+                        Already in your vault ({inVault.length})
+                      </p>
+                      <div className="divide-y divide-slate-900/6">{inVault.map(renderRow)}</div>
+                    </div>
+                  )}
+                  {needed.length > 0 && (
+                    <div>
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-rose-700 font-semibold mb-1">
+                        You still need to add ({needed.length})
+                      </p>
+                      <div className="divide-y divide-slate-900/6">{needed.map(renderRow)}</div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </motion.div>
         )}
       </AnimatePresence>

@@ -14,7 +14,15 @@ const userSchema = new mongoose.Schema(
       default: 'candidate',
       required: true
     },
-    publicKey: { type: String }
+    publicKey: { type: String },
+    // FEATURE: Personal vault verification status & one-time onboarding state.
+    verificationStatus: {
+      type: String,
+      enum: ['unverified', 'partial', 'verified'],
+      default: 'unverified'
+    },
+    onboardingSeen: { type: Boolean, default: false },
+    verifiedAt: { type: Date, default: null }
   },
   { timestamps: true }
 );

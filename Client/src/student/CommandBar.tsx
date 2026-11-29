@@ -69,7 +69,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
         <button
           type="button"
           onClick={() => onQuickAction('upload_aadhaar')}
-          aria-label="Upload document"
+          aria-label="Open vault"
           className="w-10 h-10 rounded-full bg-slate-900/6 hover:bg-slate-900/12 text-slate-800 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
         >
           <Plus size={18} weight="bold" />

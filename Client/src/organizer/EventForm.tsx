@@ -36,6 +36,7 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
   const [parsing, setParsing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [lastCreatedEvent, setLastCreatedEvent] = useState<EventItem | null>(null);
   const parseInputRef = useRef<HTMLInputElement | null>(null);
 
   const toggleDocInList = (type: string, label: string) => {
@@ -101,8 +102,9 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
         throw new Error(res.error || 'Failed to create event');
       }
       onCreated(res.data);
+      setLastCreatedEvent(res.data);
       setName('');
-      toast.success(`Event "${res.data.name}" published to student vaults`);
+      toast.success(`Event "${res.data.name}" published · Room ID ${res.data.roomId || ''}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create event');
     } finally {
@@ -157,9 +159,34 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
               mode="organizer"
               onOrganizerEventCreated={(ev) => {
                 onCreated(ev);
+                setLastCreatedEvent(ev);
                 setScannerOpen(false);
               }}
             />
+          </div>
+        )}
+
+        {lastCreatedEvent?.roomId && (
+          <div className="rounded-[14px] bg-mint/10 border border-mint/40 p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-widest text-mint">
+                Shareable Event Room ID
+              </p>
+              <p className="font-mono text-2xl font-bold tracking-[0.25em] text-white mt-0.5">
+                {lastCreatedEvent.roomId}
+              </p>
+              <p className="text-xs text-white/70 mt-0.5">{lastCreatedEvent.name}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(lastCreatedEvent.roomId || '');
+                toast.success('Room ID copied');
+              }}
+              className="px-3.5 py-2 rounded-full bg-mint text-ink font-mono text-xs font-semibold uppercase tracking-wider cursor-pointer shrink-0"
+            >
+              Copy ID
+            </button>
           </div>
         )}
 
@@ -307,9 +334,23 @@ export const EventForm: React.FC<EventFormProps> = ({ events, onCreated }) => {
             >
               <div className="flex items-start justify-between gap-2">
                 <h4 className="text-sm font-semibold text-white">{ev.name}</h4>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-mint shrink-0 tabular">
-                  {ev.requiredDocs.length} DOCS
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {ev.roomId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(ev.roomId || '');
+                        toast.success(`Copied Room ID ${ev.roomId}`);
+                      }}
+                      className="font-mono text-[11px] font-bold tracking-widest text-amber bg-amber/15 border border-amber/40 px-2.5 py-0.5 rounded-full cursor-pointer"
+                    >
+                      ROOM {ev.roomId}
+                    </button>
+                  )}
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-mint tabular">
+                    {ev.requiredDocs.length} DOCS
+                  </span>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-mute">
                 <span className="inline-flex items-center gap-1">

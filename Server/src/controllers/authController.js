@@ -44,12 +44,15 @@ function issueToken(user) {
 
 function userPayload(user) {
   return {
-    id:        user.id,
-    name:      user.name,
-    email:     user.email,
-    phone:     user.phone,
-    role:      user.role,
-    publicKey: user.publicKey
+    id:                 user.id,
+    name:               user.name,
+    email:              user.email,
+    phone:              user.phone,
+    role:               user.role,
+    publicKey:          user.publicKey,
+    verificationStatus: user.verificationStatus || 'unverified',
+    onboardingSeen:     Boolean(user.onboardingSeen),
+    verifiedAt:         user.verifiedAt || null
   };
 }
 

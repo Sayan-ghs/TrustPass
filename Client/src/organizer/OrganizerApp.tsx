@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
-  SignOut,
   ArrowsLeftRight,
   CalendarPlus,
   QrCode,
@@ -18,6 +17,7 @@ import { EventForm } from './EventForm';
 import { Scan } from './Scan';
 import { CheckInBoard } from './CheckInBoard';
 import { AuditTable } from './AuditTable';
+import { AccountMenu } from '../components/AccountMenu';
 
 type ConsoleTab = 'events' | 'scan' | 'checkins' | 'audit';
 
@@ -137,17 +137,7 @@ export const OrganizerApp: React.FC = () => {
               <span>Student Vault</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                logout();
-                navigate('/');
-              }}
-              aria-label="Sign out"
-              className="w-9 h-9 rounded-full border border-white/15 bg-white/[0.04] flex items-center justify-center text-white/75 hover:text-white hover:border-white/35 cursor-pointer"
-            >
-              <SignOut size={16} />
-            </button>
+            <AccountMenu variant="dark" />
           </div>
         </div>
       </header>

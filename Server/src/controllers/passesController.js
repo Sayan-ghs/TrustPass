@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import Event from '../models/Event.js';
+import EventParticipant from '../models/EventParticipant.js';
 import Pass from '../models/Pass.js';
 import Vault from '../models/Vault.js';
 import { writeAuditLog } from '../services/audit.js';
@@ -57,9 +58,10 @@ export async function createPass(req, res) {
     ttlMinutes
   } = req.body;
 
-  const [vault, event] = await Promise.all([
+  const [vault, event, participant] = await Promise.all([
     Vault.findOne({ userId: req.user._id }).select('merkleRoot').lean(),
-    Event.findById(eventId).select('status').lean()
+    Event.findById(eventId).select('status').lean(),
+    EventParticipant.findOne({ eventId, userId: req.user._id }).select('_id status').lean()
   ]);
   // FIX: PassSheet builds a fresh per-pass Merkle tree over the encrypted pass bundle
   // (proofs/docCiphertexts), which legitimately differs from the raw vault document-hash root.
@@ -72,6 +74,9 @@ export async function createPass(req, res) {
   }
   if (event.status !== 'active') {
     return sendError(res, 'Cannot create a pass for a closed event', 409);
+  }
+  if (!participant) {
+    return sendError(res, 'Join this event using its Room ID before generating a pass', 403);
   }
 
   // FIX: Generate a 6-digit human-readable shortCode for QR display and scanner lookup.
@@ -102,12 +107,18 @@ export async function createPass(req, res) {
     }
   }
 
-  await writeAuditLog({
-    req,
-    action: 'pass_created',
-    passId: pass._id,
-    eventId: pass.eventId
-  });
+  await Promise.all([
+    writeAuditLog({
+      req,
+      action: 'pass_created',
+      passId: pass._id,
+      eventId: pass.eventId
+    }),
+    EventParticipant.updateOne(
+      { eventId: pass.eventId, userId: req.user._id },
+      { $set: { status: 'pass_generated' } }
+    )
+  ]);
 
   return sendSuccess(res, { passId: pass.id, shortCode: pass.shortCode }, 201);
 }

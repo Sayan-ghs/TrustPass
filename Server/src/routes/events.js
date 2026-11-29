@@ -5,11 +5,14 @@ import {
   createEventSchema,
   eventIdSchema,
   getEvent,
+  getEventByRoom,
   getEventCheckins,
   getReadiness,
+  joinEvent,
   listEvents,
   parseCallLetterSchema,
-  parseEventCallLetter
+  parseEventCallLetter,
+  roomIdSchema
 } from '../controllers/eventsController.js';
 import { DOCUMENT_TYPES } from '../config/documentTypes.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -50,6 +53,28 @@ router.post(
   uploadCallLetter,
   validateBody(parseCallLetterSchema),
   asyncHandler(parseEventCallLetter)
+);
+const roomLookupRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => req.user?.id || req.ip,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (req, res) => sendError(res, 'Too many room lookups. Please wait a minute.', 429)
+});
+
+router.get(
+  '/by-room/:roomId',
+  requireRole('candidate'),
+  roomLookupRateLimit,
+  validateParams(roomIdSchema),
+  asyncHandler(getEventByRoom)
+);
+router.post(
+  '/:id/join',
+  requireRole('candidate'),
+  validateParams(eventIdSchema),
+  asyncHandler(joinEvent)
 );
 router.get(
   '/:id/readiness',

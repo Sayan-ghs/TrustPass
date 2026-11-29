@@ -19,25 +19,22 @@
 
 ## Manual Test Checklist
 
-1. **Organizer Registration & Login**
+1. **Header Behavior**
+   - Logged out: header displays only **Sign in** and **Register** (no Student/Organizer toggle).
+   - Logged in: header displays your initials avatar + name with an account menu (**Profile**, **Open vault / Open console**, **Switch account**, **Sign out**).
+2. **Organizer Registration, Login & Event Room ID**
    - Visit `/organizer/register`, fill Name, Email, Invite Code (`ORGANIZER_INVITE_CODE`), Password (min 8 chars).
-   - Confirm redirect to `/organizer` and header shows your name.
-   - Sign out and sign back in at `/organizer/signin`.
-2. **Create Event**
-   - On `/organizer` → `EVENTS` tab, enter Event Name, Date, and required documents, then submit.
-   - Confirm the event appears in the right-hand list.
-3. **Student Registration & Dashboard Name**
-   - Visit `/student/register`, enter your real Name, Email, Password.
-   - Confirm redirect to `/student` and greeting displays `Good morning/afternoon/evening, <YourFirstName>`.
-   - Refresh the page and confirm `/api/auth/me` preserves your name.
-4. **Vault Upload & Pass Generation**
-   - On `/student`, upload a document in `UploadZone` (`POST /api/vault/docs` returns 201).
-   - Open `Generate Pass`, enter a 4–6 digit PIN, and generate (`POST /api/passes` returns 201 with `passId` and 6-digit `shortCode`).
-   - Confirm QR code and 6-digit `shortCode` render in `PassSheet`.
-5. **Organizer Scan, Decision, Check-ins & Audit**
-   - On `/organizer` → `SCAN` tab, enter the 6-digit `shortCode` (and PIN to decrypt), click Verify (`GET /api/verify/:shortCode` returns 200).
-   - Click Approve / Flag / Reject (`POST /api/verify/:id/decision` returns 201).
-   - Open `CHECK-INS` and `AUDIT` tabs and confirm live entries appear without 404/401/403 errors.
+   - On `/organizer` → `EVENTS` tab, create an event and confirm the generated **Room ID** banner and **ROOM XXXXXX** badge appear and can be copied.
+3. **Student Registration, Onboarding & Verification Badge**
+   - Visit `/student/register`, enter your Name, Email, Password.
+   - On first arrival at `/student`, confirm the **"Complete your identity verification"** modal appears once. Clicking **Maybe later** dismisses it permanently across reloads; clicking **Connect with DigiLocker** imports verified documents and flips the badge to **Verified** (mint).
+4. **Join Event by Room ID & Generate QR Pass**
+   - On `/student`, enter the organizer's Room ID in **Join an event**, click **Find** → **Join**.
+   - Confirm the checklist separates **Already in your vault** (tagged **Government verified** or **Self declared**) from **You still need to add**, without asking to reconnect DigiLocker.
+   - Upload any missing docs, open **My Passes**, enter a 4–6 digit PIN, and generate the QR pass.
+5. **Organizer Scan, Trust Tags, Decision & Audit**
+   - On `/organizer` → `SCAN` tab, enter the 6-digit `shortCode` (and PIN to decrypt), click Verify.
+   - Confirm each committed document is tagged **Government verified** or **Self declared**. Check the review acknowledgement if any doc is self-declared, then click **Approve** / **Flag** / **Reject**.
 
 ## API Diagnostic Script
 Run against local or deployed server:

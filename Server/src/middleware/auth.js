@@ -25,7 +25,9 @@ export const requireAuth = asyncHandler(async (req, res, next) => {
     return sendError(res, 'Invalid or expired token', 401);
   }
 
-  const user = await User.findById(claims.sub).select('_id phone email name role publicKey');
+  const user = await User.findById(claims.sub).select(
+    '_id phone email name role publicKey verificationStatus onboardingSeen verifiedAt'
+  );
   if (!user) {
     return sendError(res, 'User account not found', 401);
   }

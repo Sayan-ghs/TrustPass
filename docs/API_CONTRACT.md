@@ -36,7 +36,13 @@ On error, `success` is `false`, `data` is `null`, and `error` is a human-readabl
 
 ### `GET /api/auth/me`
 - **Headers:** `Authorization: Bearer <token>`
-- **Response (200):** `{ "user": { "id", "name", "email", "phone", "role", "publicKey" } }`
+- **Response (200):** `{ "user": { "id", "name", "email", "phone", "role", "publicKey", "verificationStatus", "onboardingSeen", "verifiedAt" } }`
+
+---
+
+## Users (`/api/users`) — authenticated
+- `GET /api/users/me/verification-status` → `{ status: "unverified"|"partial"|"verified", haveTypes: string[], missingTypes: string[], satisfiedCount: number, requiredCount: number, completedAt: string|null }`
+- `POST /api/users/me/onboarding-seen` → `{ onboardingSeen: true }`
 
 ---
 
@@ -49,12 +55,14 @@ On error, `success` is `false`, `data` is `null`, and `error` is a human-readabl
 ---
 
 ## Events (`/api/events`) — authenticated
-- `GET /api/events` → `{ events }`
-- `POST /api/events` (`admin`, `verifier`) — body `{ name, date (YYYY-MM-DD or ISO), requiredDocs: [{ type, mandatory, notes }], verifierIds? }` → `{ event }` (201)
+- `GET /api/events` → `{ events }` (includes `roomId`)
+- `POST /api/events` (`admin`, `verifier`) — body `{ name, date (YYYY-MM-DD or ISO), requiredDocs: [{ type, mandatory, notes }], verifierIds? }` → `{ event }` (201, includes generated `roomId`)
+- `GET /api/events/by-room/:roomId` (`candidate`, 20/min rate limit) → `{ event: { id, roomId, name, organizerName, date, requiredDocs, status } }`
+- `POST /api/events/:id/join` (`candidate`, idempotent) → `{ participant: { eventId, userId, status, joinedAt } }`
 - `POST /api/events/parse` (`candidate`, `verifier`, `admin`, 10/min rate limit) — `multipart/form-data` (`file`: JPEG/PNG/WebP/PDF, max 8 MB) →
   `{ source: "gemini"|"ocr_rules"|"fallback", fallback: boolean, event: { name, organizer, date, venue, reportingTime }, requiredDocs: [{ type, mandatory, copies, notes, evidence, confidence }], warnings: string[] }`
 - `GET /api/events/document-types` → `{ documentTypes: [{ slug, label }] }`
-- `GET /api/events/:id/readiness` (`candidate`) → `{ readiness, readinessPercentage, problems }`
+- `GET /api/events/:id/readiness` (`candidate`) → `{ readiness: [{ type, mandatory, notes, status, source }], readinessPercentage, problems }`
 - `GET /api/events/:id/checkins` (`admin`, `verifier`) → `{ checkins }`
 - `GET /api/events/:id` → `{ event }`
 

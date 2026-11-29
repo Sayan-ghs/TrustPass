@@ -19,6 +19,7 @@ import type {
   VaultDocument,
   VerificationCheck,
   VerificationResult,
+  VerificationStatusInfo,
 } from '../types';
 import {
   broadcastMockEvent,
@@ -115,6 +116,7 @@ export const api = {
       const rawEvents = data.data?.events ?? [];
       const mapped: EventItem[] = rawEvents.map((e: any) => ({
         id: String(e.id || e._id),
+        roomId: e.roomId || undefined,
         name: e.name,
         date: e.date ? new Date(e.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
         venue: e.venue || 'Main Verification Desk',
@@ -159,6 +161,7 @@ export const api = {
       if (!e) return { success: false, error: data.error || 'Failed to create event' };
       const mapped: EventItem = {
         id: String(e.id || e._id),
+        roomId: e.roomId || undefined,
         name: e.name,
         date: e.date ? new Date(e.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : payload.date,
         venue: payload.venue?.trim() || 'Main Verification Desk',
@@ -234,6 +237,7 @@ export const api = {
         label: item.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
         mandatory: Boolean(item.mandatory),
         status: item.status === 'ready' ? 'ready' : item.status === 'problem' ? 'problem' : item.status === 'self-declared' ? 'self_declared' : 'missing',
+        source: item.source ?? null,
         note: item.notes || (item.status === 'missing' ? 'Required document' : 'Uploaded document'),
       }));
 
@@ -650,7 +654,8 @@ export const api = {
         eventId: String(s.eventId),
         eventName: s.event?.name || 'Verification Event',
         candidateId: String(s.userId),
-        candidateName: 'Candidate',
+        candidateName: s.candidateName || 'Candidate',
+        candidateVerificationStatus: s.candidateVerificationStatus || 'unverified',
         merkleRoot: s.merkleRoot,
         leaves: [],
         proofs: {},
@@ -1001,5 +1006,68 @@ export const api = {
   async disconnectDigilocker(): Promise<ApiResponse<{ disconnected: boolean }>> {
     const { data } = await http.post('/api/digilocker/disconnect');
     return data;
+  },
+
+  async getVerificationStatus(): Promise<ApiResponse<VerificationStatusInfo>> {
+    if (!USE_MOCK) {
+      const { data } = await http.get('/api/users/me/verification-status');
+      return data;
+    }
+    return {
+      success: true,
+      data: {
+        status: 'unverified',
+        haveTypes: [],
+        missingTypes: ['aadhaar', 'marksheet_10 / marksheet_12 / pan'],
+        satisfiedCount: 0,
+        requiredCount: 2,
+        completedAt: null,
+      },
+    };
+  },
+
+  async markOnboardingSeen(): Promise<ApiResponse<{ onboardingSeen: boolean }>> {
+    if (!USE_MOCK) {
+      const { data } = await http.post('/api/users/me/onboarding-seen');
+      return data;
+    }
+    return { success: true, data: { onboardingSeen: true } };
+  },
+
+  async getEventByRoom(roomId: string): Promise<ApiResponse<EventItem>> {
+    const code = roomId.trim().toUpperCase();
+    if (!USE_MOCK) {
+      const { data } = await http.get(`/api/events/by-room/${encodeURIComponent(code)}`);
+      const e = data.data?.event;
+      if (!e) return { success: false, error: data.error || 'Event room not found' };
+      return {
+        success: true,
+        data: {
+          id: String(e.id || e._id),
+          roomId: e.roomId,
+          name: e.name,
+          date: e.date ? new Date(e.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '',
+          venue: 'Main Verification Desk',
+          organizerName: e.organizerName || 'Organizer',
+          requiredDocs: (e.requiredDocs || []).map((r: any) => ({
+            type: r.type,
+            label: r.label || r.type.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
+            mandatory: Boolean(r.mandatory),
+          })),
+          createdAt: new Date().toISOString(),
+        },
+      };
+    }
+    const store = await loadMockStore();
+    const ev = store.events[0];
+    return ev ? { success: true, data: { ...ev, roomId: code } } : { success: false, error: 'Not found' };
+  },
+
+  async joinEvent(eventId: string): Promise<ApiResponse<{ eventId: string; status: string }>> {
+    if (!USE_MOCK) {
+      const { data } = await http.post(`/api/events/${eventId}/join`);
+      return data;
+    }
+    return { success: true, data: { eventId, status: 'joined' } };
   },
 };

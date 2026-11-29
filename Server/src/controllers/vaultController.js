@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { env } from '../config/env.js';
+import { computeVerificationStatus } from '../config/verification.js';
 import Document from '../models/Document.js';
 import Vault from '../models/Vault.js';
 import { writeAuditLog } from '../services/audit.js';
@@ -96,14 +97,22 @@ export async function addDocument(req, res) {
     throw error;
   }
 
+  // FEATURE: Recompute user verificationStatus automatically whenever an issuer-verified doc is added.
+  let verification = null;
+  if (trust === 'issuer-verified') {
+    verification = await computeVerificationStatus(req.user._id);
+  }
+
   return sendSuccess(res, {
     document: {
       id: document.id,
       type: document.type,
       sha256: document.sha256,
-      trust: document.trust
+      trust: document.trust,
+      source: document.source
     },
-    merkleRoot
+    merkleRoot,
+    ...(verification ? { verificationStatus: verification.status } : {})
   }, 201);
 }
 

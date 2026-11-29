@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
   QrCode,
-  SignOut,
   ArrowsLeftRight,
   CalendarBlank,
   CheckCircle,
@@ -11,6 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import toast from 'react-hot-toast';
 import { api } from '../lib/api';
+import { authService } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
 import type {
   EventItem,
@@ -18,6 +18,7 @@ import type {
   ParsedCallLetterDoc,
   PassArtifact,
   VaultDocument,
+  VerificationStatusInfo,
 } from '../types';
 import { EventCard } from './EventCard';
 import { UploadZone } from './UploadZone';
@@ -25,6 +26,10 @@ import { DocGrid } from './DocGrid';
 import { CommandBar, type QuickActionType } from './CommandBar';
 import { PassSheet } from './PassSheet';
 import { DigilockerModal } from './DigilockerModal';
+import { OnboardingModal } from './OnboardingModal';
+import { JoinEventCard } from './JoinEventCard';
+import { VerificationBadge } from '../components/VerificationBadge';
+import { AccountMenu } from '../components/AccountMenu';
 
 function getGreeting(): string {
   const hr = new Date().getHours();
@@ -39,7 +44,7 @@ function getGreeting(): string {
  * On mobile: full-screen single-column experience.
  */
 export const StudentApp: React.FC = () => {
-  const { user, logout, quickDemoLogin } = useAuth();
+  const { user, token, setSession, quickDemoLogin } = useAuth();
   const navigate = useNavigate();
 
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -56,6 +61,8 @@ export const StudentApp: React.FC = () => {
   const [digilockerMode, setDigilockerMode] = useState<'mock' | 'real'>('mock');
   const [digilockerOpen, setDigilockerOpen] = useState(false);
   const [digilockerConnecting, setDigilockerConnecting] = useState(false);
+  const [verificationInfo, setVerificationInfo] = useState<VerificationStatusInfo | null>(null);
+  const [onboardingDismissedLocal, setOnboardingDismissedLocal] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
@@ -87,8 +94,20 @@ export const StudentApp: React.FC = () => {
     }
   }, [selectedEventId]);
 
+  const refreshVerification = useCallback(async () => {
+    try {
+      const r = await api.getVerificationStatus();
+      if (r.success && r.data) {
+        setVerificationInfo(r.data);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     void loadAll();
+    void refreshVerification();
     api
       .getDigilockerConfig()
       .then((r) => {
@@ -304,17 +323,7 @@ export const StudentApp: React.FC = () => {
             <span>My Passes ({activePassCount})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              logout();
-              navigate('/');
-            }}
-            aria-label="Sign out"
-            className="w-9 h-9 rounded-full backdrop-blur-xl bg-white/60 border border-white/75 flex items-center justify-center text-slate-700 hover:bg-white cursor-pointer"
-          >
-            <SignOut size={16} />
-          </button>
+          <AccountMenu variant="light" />
         </div>
       </header>
 
@@ -371,14 +380,34 @@ export const StudentApp: React.FC = () => {
             </div>
 
             {/* Greeting */}
-            <div>
-              <h1 className="text-[34px] leading-[1.12] font-medium tracking-tight text-slate-900">
-                {getGreeting()}, {firstName}
-              </h1>
-              <p className="text-sm text-slate-600 mt-1">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-[34px] leading-[1.12] font-medium tracking-tight text-slate-900">
+                  {getGreeting()}, {firstName}
+                </h1>
+                <VerificationBadge
+                  info={verificationInfo}
+                  fallbackStatus={user?.verificationStatus}
+                  compact
+                />
+              </div>
+              <p className="text-sm text-slate-600">
                 Everything is encrypted on this device before upload.
               </p>
             </div>
+
+            {/* Join Event by Room ID */}
+            <JoinEventCard
+              onJoined={(joinedEvent) => {
+                setEvents((prev) => [
+                  joinedEvent,
+                  ...prev.filter((e) => e.id !== joinedEvent.id),
+                ]);
+                setSelectedEventId(joinedEvent.id);
+                setEventExpanded(true);
+                void refreshReadiness(joinedEvent.id);
+              }}
+            />
 
             {/* Expandable Event Card */}
             {loading ? (
@@ -503,9 +532,12 @@ export const StudentApp: React.FC = () => {
             {/* Vault Grid */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <h2 className="text-base font-semibold text-slate-900">
-                  Your Encrypted Vault
-                </h2>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Your Encrypted Vault
+                  </h2>
+                  <VerificationBadge info={verificationInfo} fallbackStatus={user?.verificationStatus} />
+                </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -554,6 +586,32 @@ export const StudentApp: React.FC = () => {
             return [...importedDocs, ...prev.filter((d) => !types.has(d.type))];
           });
           void refreshReadiness(selectedEventId);
+          void refreshVerification();
+          void api.markOnboardingSeen();
+          if (token) {
+            authService
+              .getMe()
+              .then((fresh) => setSession(token, fresh))
+              .catch(() => {});
+          }
+        }}
+      />
+
+      <OnboardingModal
+        open={Boolean(user && user.onboardingSeen === false && !onboardingDismissedLocal && !digilockerOpen)}
+        digilockerMode={digilockerMode}
+        connecting={digilockerConnecting}
+        onConnect={() => {
+          setOnboardingDismissedLocal(true);
+          void api.markOnboardingSeen();
+          void handleConnectDigilocker();
+        }}
+        onMaybeLater={async () => {
+          setOnboardingDismissedLocal(true);
+          await api.markOnboardingSeen();
+          if (token && user) {
+            setSession(token, { ...user, onboardingSeen: true });
+          }
         }}
       />
     </div>

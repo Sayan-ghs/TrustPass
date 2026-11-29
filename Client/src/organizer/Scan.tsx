@@ -70,6 +70,7 @@ export const Scan: React.FC<ScanProps> = ({
   const [tamperShakeKey, setTamperShakeKey] = useState(0);
   const [note, setNote] = useState('');
   const [submittingDecision, setSubmittingDecision] = useState(false);
+  const [reviewedSelfDeclared, setReviewedSelfDeclared] = useState(false);
 
   useEffect(() => {
     if (!selectedEventId && events[0]?.id) {
@@ -101,6 +102,7 @@ export const Scan: React.FC<ScanProps> = ({
     setVerifying(true);
     setDecryptError(null);
     setDecryptedDocs([]);
+    setReviewedSelfDeclared(false);
     try {
       const res = await api.verifyPass(
         targetCode.trim(),
@@ -483,45 +485,107 @@ export const Scan: React.FC<ScanProps> = ({
                 })}
               </div>
 
-              {/* Decision Controls */}
-              <div className="pt-3 border-t border-white/10 space-y-3">
-                <input
-                  type="text"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Optional verifier desk note (logged in audit trail)…"
-                  className="w-full h-10 px-3.5 rounded-[10px] bg-black/50 border border-white/12 text-xs text-white placeholder:text-white/30 focus:border-amber focus:outline-none"
-                />
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={submittingDecision}
-                    onClick={() => handleDecision('approved')}
-                    className="flex-1 min-w-[110px] h-10 rounded-full bg-mint text-ink font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 hover:bg-mint/90 cursor-pointer"
-                  >
-                    <Check size={15} weight="bold" />
-                    <span>Approve</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={submittingDecision}
-                    onClick={() => handleDecision('flagged')}
-                    className="flex-1 min-w-[110px] h-10 rounded-full bg-amber/15 border border-amber/50 text-amber font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 hover:bg-amber/25 cursor-pointer"
-                  >
-                    <Flag size={15} weight="bold" />
-                    <span>Flag</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={submittingDecision}
-                    onClick={() => handleDecision('rejected')}
-                    className="flex-1 min-w-[110px] h-10 rounded-full bg-rose/15 border border-rose/50 text-rose font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 hover:bg-rose/25 cursor-pointer"
-                  >
-                    <Prohibit size={15} weight="bold" />
-                    <span>Reject</span>
-                  </button>
+              {/* Document Trust Summary (Government verified vs Self declared) */}
+              {result.pass.docCiphertexts.length > 0 && (
+                <div className="rounded-[12px] bg-black/40 border border-white/10 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-mute">
+                    <span>Committed Documents ({result.pass.docCiphertexts.length})</span>
+                    {result.pass.candidateVerificationStatus && (
+                      <span
+                        className={
+                          result.pass.candidateVerificationStatus === 'verified'
+                            ? 'text-mint'
+                            : result.pass.candidateVerificationStatus === 'partial'
+                              ? 'text-amber'
+                              : 'text-white/60'
+                        }
+                      >
+                        Profile: {result.pass.candidateVerificationStatus}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {result.pass.docCiphertexts.map((doc) => {
+                      const isGov = doc.trustLevel === 'issuer_verified';
+                      return (
+                        <span
+                          key={doc.docId}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                            isGov
+                              ? 'bg-mint/10 border-mint/40 text-mint'
+                              : 'bg-amber/10 border-amber/40 text-amber'
+                          }`}
+                        >
+                          <span>{doc.title}</span>
+                          <span className="font-mono text-[9px] uppercase tracking-wider opacity-85">
+                            · {isGov ? 'Government verified' : 'Self declared'}
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* Decision Controls */}
+              {(() => {
+                const needsAck =
+                  result.pass.docCiphertexts.some((d) => d.trustLevel !== 'issuer_verified') ||
+                  result.checks.some((c) => c.status !== 'pass');
+                return (
+                  <div className="pt-3 border-t border-white/10 space-y-3">
+                    {needsAck && (
+                      <label className="flex items-center gap-2.5 text-xs text-amber cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={reviewedSelfDeclared}
+                          onChange={(e) => setReviewedSelfDeclared(e.target.checked)}
+                          className="rounded accent-amber"
+                        />
+                        <span>
+                          I have reviewed the self-declared or flagged items above before approving.
+                        </span>
+                      </label>
+                    )}
+                    <input
+                      type="text"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Optional verifier desk note (logged in audit trail)…"
+                      className="w-full h-10 px-3.5 rounded-[10px] bg-black/50 border border-white/12 text-xs text-white placeholder:text-white/30 focus:border-amber focus:outline-none"
+                    />
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={submittingDecision || (needsAck && !reviewedSelfDeclared)}
+                        onClick={() => handleDecision('approved')}
+                        className="flex-1 min-w-[110px] h-10 rounded-full bg-mint text-ink font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 hover:bg-mint/90 disabled:opacity-45 cursor-pointer"
+                      >
+                        <Check size={15} weight="bold" />
+                        <span>Approve</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submittingDecision}
+                        onClick={() => handleDecision('flagged')}
+                        className="flex-1 min-w-[110px] h-10 rounded-full bg-amber/15 border border-amber/50 text-amber font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 hover:bg-amber/25 cursor-pointer"
+                      >
+                        <Flag size={15} weight="bold" />
+                        <span>Flag</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submittingDecision}
+                        onClick={() => handleDecision('rejected')}
+                        className="flex-1 min-w-[110px] h-10 rounded-full bg-rose/15 border border-rose/50 text-rose font-mono text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 hover:bg-rose/25 cursor-pointer"
+                      >
+                        <Prohibit size={15} weight="bold" />
+                        <span>Reject</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Decrypted Document Viewer */}
@@ -575,8 +639,8 @@ export const Scan: React.FC<ScanProps> = ({
                             {isTampered
                               ? 'ALTERED ✕'
                               : doc.trustLevel === 'issuer_verified'
-                                ? 'ISSUER ✓'
-                                : 'SELF !'}
+                                ? 'Government verified ✓'
+                                : 'Self declared !'}
                           </span>
                         </div>
                         <p className="text-xs text-white/75">

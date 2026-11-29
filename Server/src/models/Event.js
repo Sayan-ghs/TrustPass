@@ -12,6 +12,8 @@ const requiredDocSchema = new mongoose.Schema(
 const eventSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
+    // FEATURE: Short unambiguous human-shareable join code for students.
+    roomId: { type: String, unique: true, sparse: true, uppercase: true, trim: true, index: true },
     orgId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     date: { type: Date, required: true },
     requiredDocs: { type: [requiredDocSchema], default: [] },

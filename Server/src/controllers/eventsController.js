@@ -2,9 +2,21 @@ import { z } from 'zod';
 import CheckIn from '../models/CheckIn.js';
 import Document from '../models/Document.js';
 import Event from '../models/Event.js';
+import EventParticipant from '../models/EventParticipant.js';
 import { canAccessEvent } from '../services/eventAccess.js';
 import { parseCallLetterPipeline } from '../services/callLetter/index.js';
 import { sendError, sendSuccess } from '../utils/apiResponse.js';
+
+// Unambiguous uppercase alphanumeric charset excluding 0/O/1/I
+const ROOM_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateRoomCode(length = 6) {
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += ROOM_CHARSET[Math.floor(Math.random() * ROOM_CHARSET.length)];
+  }
+  return out;
+}
 
 const objectIdSchema = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ID');
 const dateSchema = z.string().datetime({ offset: true })
@@ -23,6 +35,9 @@ export const createEventSchema = z.object({
 }).strict();
 
 export const eventIdSchema = z.object({ id: objectIdSchema });
+export const roomIdSchema = z.object({
+  roomId: z.string().trim().min(4).max(16)
+});
 export const parseCallLetterSchema = z.object({}).strict();
 
 export async function createEvent(req, res) {
@@ -32,23 +47,79 @@ export async function createEvent(req, res) {
     assignedVerifiers.add(req.user.id);
   }
 
-  const event = await Event.create({
-    name,
-    orgId: req.user._id,
-    date: new Date(date),
-    requiredDocs,
-    verifierIds: [...assignedVerifiers]
-  });
+  // FEATURE: Generate a unique human-shareable Room ID with collision retry.
+  let event;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const roomId = generateRoomCode(6);
+    try {
+      event = await Event.create({
+        name,
+        roomId,
+        orgId: req.user._id,
+        date: new Date(date),
+        requiredDocs,
+        verifierIds: [...assignedVerifiers]
+      });
+      break;
+    } catch (err) {
+      if (err.code !== 11000 || attempt === 5) throw err;
+    }
+  }
 
   return sendSuccess(res, { event }, 201);
 }
 
 export async function listEvents(req, res) {
   const events = await Event.find({ status: 'active' })
-    .select('name orgId date requiredDocs verifierIds status')
+    .select('name roomId orgId date requiredDocs verifierIds status')
     .sort({ date: 1 })
     .lean();
   return sendSuccess(res, { events });
+}
+
+export async function getEventByRoom(req, res) {
+  const roomId = req.params.roomId.trim().toUpperCase();
+  const event = await Event.findOne({ roomId })
+    .populate({ path: 'orgId', select: 'name' })
+    .lean();
+
+  if (!event || event.status !== 'active') {
+    return sendError(res, 'Event room not found or closed for joining', 404);
+  }
+
+  return sendSuccess(res, {
+    event: {
+      id: event._id,
+      roomId: event.roomId,
+      name: event.name,
+      organizerName: event.orgId?.name || 'Event Organizer',
+      date: event.date,
+      requiredDocs: event.requiredDocs,
+      status: event.status
+    }
+  });
+}
+
+export async function joinEvent(req, res) {
+  const event = await Event.findById(req.params.id).select('_id status').lean();
+  if (!event || event.status !== 'active') {
+    return sendError(res, 'Event not found or closed for joining', 404);
+  }
+
+  const participant = await EventParticipant.findOneAndUpdate(
+    { eventId: event._id, userId: req.user._id },
+    { $setOnInsert: { eventId: event._id, userId: req.user._id, joinedAt: new Date(), status: 'joined' } },
+    { new: true, upsert: true, setDefaultsOnInsert: true }
+  ).lean();
+
+  return sendSuccess(res, {
+    participant: {
+      eventId: participant.eventId,
+      userId: participant.userId,
+      status: participant.status,
+      joinedAt: participant.joinedAt
+    }
+  });
 }
 
 export async function parseEventCallLetter(req, res) {
@@ -123,7 +194,8 @@ export async function getReadiness(req, res) {
         type: requiredDoc.type,
         mandatory: requiredDoc.mandatory,
         notes: requiredDoc.notes,
-        status: 'missing'
+        status: 'missing',
+        source: null
       };
     }
 
@@ -147,7 +219,8 @@ export async function getReadiness(req, res) {
       notes: requiredDoc.notes,
       status: problemTypes.has(requiredDoc.type)
         ? 'problem'
-        : document.trust === 'issuer-verified' ? 'ready' : 'self-declared'
+        : document.trust === 'issuer-verified' ? 'ready' : 'self-declared',
+      source: document.trust === 'issuer-verified' ? 'digilocker-verified' : 'self-declared'
     };
   });
 
@@ -156,6 +229,13 @@ export async function getReadiness(req, res) {
   const readinessPercentage = mandatoryDocs.length === 0
     ? 100
     : Math.round((readyCount / mandatoryDocs.length) * 100);
+
+  if (readinessPercentage === 100) {
+    await EventParticipant.updateOne(
+      { eventId: req.params.id, userId: req.user._id, status: 'joined' },
+      { $set: { status: 'ready' } }
+    );
+  }
 
   return sendSuccess(res, { readiness, readinessPercentage, problems });
 }
