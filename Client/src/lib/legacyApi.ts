@@ -36,7 +36,7 @@ export const USE_MOCK =
 
 export const http = axios.create({
   baseURL: API_URL || '/api',
-  timeout: 12000,
+  timeout: 45000,
 });
 
 http.interceptors.request.use((config) => {

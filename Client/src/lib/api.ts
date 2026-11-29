@@ -25,7 +25,7 @@ export const USE_MOCK =
 
 export const http = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 12000,
+  timeout: 45000,
 });
 
 let activeRequestCount = 0;

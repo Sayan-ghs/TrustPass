@@ -82,28 +82,48 @@ export async function extractCallLetter(buffer, mimeType) {
 
   let response;
   const startedAt = Date.now();
-  try {
-    response = await runModel(env.GEMINI_MODEL, true);
-    console.info(`[call-letter] stage=gemini model=${env.GEMINI_MODEL} durationMs=${Date.now() - startedAt}`);
-  } catch (firstErr) {
-    const status = firstErr?.status ?? firstErr?.httpStatusCode;
-    const msg = String(firstErr?.message || '').toLowerCase();
-    if (status === 404 || msg.includes('not found') || msg.includes('not supported')) {
-      // FIX: Fallback to gemini-2.5-flash if gemini-4-hydrogen is unavailable on the API key tier,
-      // or retry without thinkingConfig if thinkingLevel is unsupported.
-      const fallbackModel = env.GEMINI_MODEL === 'gemini-4-hydrogen' ? 'gemini-2.5-flash' : env.GEMINI_MODEL;
-      response = await runModel(fallbackModel, false);
-      console.info(`[call-letter] stage=gemini_fallback model=${fallbackModel} durationMs=${Date.now() - startedAt}`);
-    } else if (status === 400 && msg.includes('thinking')) {
-      response = await runModel(env.GEMINI_MODEL, false);
-      console.info(`[call-letter] stage=gemini_no_thinking model=${env.GEMINI_MODEL} durationMs=${Date.now() - startedAt}`);
-    } else if (isRetryableError(firstErr)) {
-      await sleep(1000);
-      response = await runModel(env.GEMINI_MODEL, true);
-      console.info(`[call-letter] stage=gemini_retry model=${env.GEMINI_MODEL} durationMs=${Date.now() - startedAt}`);
-    } else {
-      throw firstErr;
+  // Try configured model first (with thinkingConfig), then fall back through standard
+  // Gemini multimodal models if the API key/endpoint returns 404 for a model name.
+  const candidateModels = [
+    env.GEMINI_MODEL,
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-1.5-flash'
+  ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+  let lastErr;
+  for (let i = 0; i < candidateModels.length; i++) {
+    const modelName = candidateModels[i];
+    const useThinking = i === 0;
+    try {
+      response = await runModel(modelName, useThinking);
+      console.info(`[call-letter] stage=gemini model=${modelName} durationMs=${Date.now() - startedAt}`);
+      break;
+    } catch (err) {
+      lastErr = err;
+      const status = err?.status ?? err?.httpStatusCode;
+      const msg = String(err?.message || '').toLowerCase();
+
+      if (useThinking && status === 400 && msg.includes('thinking')) {
+        response = await runModel(modelName, false);
+        console.info(`[call-letter] stage=gemini_no_thinking model=${modelName} durationMs=${Date.now() - startedAt}`);
+        break;
+      }
+      if (status === 404 || msg.includes('not found') || msg.includes('not supported')) {
+        continue;
+      }
+      if (isRetryableError(err)) {
+        await sleep(1000);
+        response = await runModel(modelName, useThinking);
+        console.info(`[call-letter] stage=gemini_retry model=${modelName} durationMs=${Date.now() - startedAt}`);
+        break;
+      }
+      throw err;
     }
+  }
+
+  if (!response) {
+    throw lastErr || new Error('No Gemini model succeeded');
   }
 
   const text = response?.text;

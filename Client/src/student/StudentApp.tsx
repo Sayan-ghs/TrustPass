@@ -89,6 +89,8 @@ export const StudentApp: React.FC = () => {
           setReadiness(readyRes.data);
         }
       }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to reach server (retrying may help)');
     } finally {
       setLoading(false);
     }
