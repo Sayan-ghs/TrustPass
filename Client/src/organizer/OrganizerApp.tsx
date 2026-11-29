@@ -49,16 +49,24 @@ export const OrganizerApp: React.FC = () => {
   const navigate = useNavigate();
 
   const loadData = useCallback(async () => {
-    const [evRes, audRes] = await Promise.all([
-      api.getEvents(),
-      api.getAuditLogs(),
-    ]);
-    const evList = evRes.success && evRes.data ? evRes.data : [];
-    setEvents(evList);
-    if (audRes.success && audRes.data) setAudit(audRes.data);
-    if (evList[0]?.id) {
-      const chkRes = await api.getCheckIns(evList[0].id);
-      if (chkRes.success && chkRes.data) setCheckins(chkRes.data);
+    try {
+      const [evRes, audRes] = await Promise.all([
+        api.getEvents(),
+        api.getAuditLogs(),
+      ]);
+      const evList = evRes.success && evRes.data ? evRes.data : [];
+      setEvents(evList);
+      if (audRes.success && audRes.data) setAudit(audRes.data);
+      if (evList[0]?.id) {
+        try {
+          const chkRes = await api.getCheckIns(evList[0].id);
+          if (chkRes.success && chkRes.data) setCheckins(chkRes.data);
+        } catch {
+          // Ignore if organizer has no check-ins access for this event yet
+        }
+      }
+    } catch {
+      // Handled gracefully
     }
   }, []);
 

@@ -71,7 +71,13 @@ export async function createEvent(req, res) {
 }
 
 export async function listEvents(req, res) {
-  const events = await Event.find({ status: 'active' })
+  // FIX: Scope verifier event list to events they own or are assigned to,
+  // preventing 403 errors when OrganizerApp fetches check-ins for evList[0].
+  const filter = req.user?.role === 'verifier'
+    ? { status: 'active', $or: [{ orgId: req.user._id }, { verifierIds: req.user._id }] }
+    : { status: 'active' };
+
+  const events = await Event.find(filter)
     .select('name roomId orgId date requiredDocs verifierIds status')
     .sort({ date: 1 })
     .lean();

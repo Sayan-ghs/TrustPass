@@ -204,8 +204,9 @@ export const Scan: React.FC<ScanProps> = ({
       onDecisionLogged(res.data);
       setNote('');
       toast.success(`Candidate ${decision.toUpperCase()} · Live check-in board updated`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to log decision');
+    } catch (err: any) {
+      const serverMsg = err?.response?.data?.error;
+      toast.error(serverMsg || (err instanceof Error ? err.message : 'Failed to log decision'));
     } finally {
       setSubmittingDecision(false);
     }
